@@ -133,8 +133,8 @@ describe('serializeMessages', () => {
     expect(wire).toEqual([{ role: 'user', content: 'see chart' }])
   })
 
-  it('rejects image blocks instead of silently flattening them away', () => {
-    expect(() => serializeMessages([createUserMessage({
+  it('drops image blocks and appends a note instead of failing the text-only route', () => {
+    const wire = serializeMessages([createUserMessage({
       content: [{
         type: 'image',
         attachment: {
@@ -143,7 +143,9 @@ describe('serializeMessages', () => {
         },
       }],
       source: { kind: 'plugin', plugin: 'test' },
-    })])).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_CONTENT' }))
+    })])
+    expect(wire).toHaveLength(1)
+    expect(wire[0]).toEqual({ role: 'user', content: expect.stringContaining('[attachment note]') })
   })
 
   it('emits an empty user message rather than dropping block-less messages', () => {

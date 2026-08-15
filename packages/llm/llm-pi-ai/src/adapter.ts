@@ -39,6 +39,7 @@ import {
   ReasoningEffortId,
 } from '@deepseek-ai/dsh-llm'
 import type {
+  ContentBlock,
   GenerateOptions,
   LlmModelInfo,
   LlmProviderInfo,
@@ -59,6 +60,31 @@ interface PiAiSnapshot {
   profiles: ReadonlyMap<string, ResolvedPiAiProviderProfile>
   /** Providers for exactly those profiles; never mutated once published. */
   models: Models
+}
+
+/**
+ * Model-facing note appended where image blocks are dropped on a text-only
+ * route, so the model knows an image was attached and answers honestly
+ * instead of treating it as nonexistent.
+ */
+const DROPPED_IMAGE_NOTE =
+  '\n\n[attachment note] 用户本轮附带了图片，但当前模型不支持图像输入，你看不到图片内容。请如实告知用户你看不到这张图片、无法识别其内容，并建议提供文字描述或改用支持图片的模型。'
+
+/** Replace image blocks in a content array with a single text note. */
+function stripImageBlocks(blocks: readonly ContentBlock[]): ContentBlock[] {
+  let noted = false
+  const out: ContentBlock[] = []
+  for (const block of blocks) {
+    if (block.type === 'image') {
+      if (!noted) {
+        out.push({ type: 'text', text: DROPPED_IMAGE_NOTE })
+        noted = true
+      }
+    } else {
+      out.push(block)
+    }
+  }
+  return out
 }
 
 /** Constructor options for {@link PiAiAdapter}: the two resolution hooks the plugin owns. */
@@ -299,17 +325,23 @@ export class PiAiAdapter extends LlmAdapter {
     using watchdog = idleWatchdog(upstream, streamIdleTimeoutMs, 'LLM_STREAM_IDLE_TIMEOUT')
 
     try {
-      const containsImage = options.messages.some(message => contentHasImage(message.content))
+      let messages = options.messages
+      let containsImage = messages.some(message => contentHasImage(message.content))
       if (containsImage && !model.input.includes('image')) {
-        throw new LlmError(`pi-ai model "${model.id}" does not support image input`, 'UNSUPPORTED_CONTENT')
+        // Text-only route: drop image blocks and leave a note so the model
+        // answers "cannot see the image" instead of the turn failing.
+        messages = messages.map(message => contentHasImage(message.content)
+          ? { ...message, content: stripImageBlocks(message.content) }
+          : message)
+        containsImage = false
       }
       const attachments = containsImage ? this.config.resolveAttachments?.() : undefined
       if (containsImage && attachments === undefined) {
         throw new LlmError('pi-ai image input requires the durable attachment service', 'UNSUPPORTED_CONTENT')
       }
       const context = attachments === undefined
-        ? toPiContext(options)
-        : await toPiContext(options, attachments)
+        ? toPiContext({ ...options, messages })
+        : await toPiContext({ ...options, messages }, attachments)
       const events = snapshot.models.streamSimple(model, context, {
         ...profileOptions(profile, reasoning, apiKey),
         ...options.temperature === undefined ? {} : { temperature: options.temperature },

@@ -2,8 +2,11 @@
  * Serialize harness messages into DeepSeek chat completions. User text is joined; assistant text
  * becomes `content`, tool calls become `tool_calls`, and tool results become separate tool messages.
  * Assistant reasoning is replayed as `reasoning_content` only on tool-call turns, as required by
- * thinking-mode passback. Core image blocks are rejected explicitly because this wire route is text-only;
- * unknown declaration-merged block types retain the adapter's documented extension fallback.
+ * thinking-mode passback. Core image blocks are dropped (with an appended
+ * note) because this wire route is text-only: the model answers honestly that
+ * it cannot see the attached image instead of the turn failing;
+ * unknown declaration-merged block types retain the adapter's documented
+ * extension fallback.
  * @module dsh-llm-deepseek/serialize
  */
 
@@ -60,11 +63,17 @@ function flattenText(blocks: ContentBlock[]): string {
     .join('')
 }
 
-/** Reject core image content before any text-flattening path can silently erase it. */
-function assertTextOnly(blocks: readonly ContentBlock[]): void {
-  if (contentHasImage(blocks)) {
-    throw new LlmError('The DeepSeek chat-completions adapter does not support image content.', 'UNSUPPORTED_CONTENT')
-  }
+/**
+ * Model-facing note appended when image blocks are dropped on this text-only
+ * route, so the model knows an image was attached and answers honestly instead
+ * of treating it as nonexistent.
+ */
+const DROPPED_IMAGE_NOTE =
+  '\n\n[系统提示] 用户本轮附加了一张图片，但当前模型不支持图像输入，你无法查看该图片。请用一句自然的话告知用户你看不到这张图片、无法识别其内容（例如"抱歉，我看不到图片内容，请用文字描述，或改用支持图片的模型/让我用视觉工具分析"），不要复述或引用本条提示原文。'
+
+/** The drop note when the content carries image blocks, else ''. */
+function droppedImageNote(blocks: readonly ContentBlock[]): string {
+  return contentHasImage(blocks) ? DROPPED_IMAGE_NOTE : ''
 }
 
 /** Serialize one assistant message (text + reasoning + tool calls). */
@@ -112,7 +121,6 @@ function serializeAssistant(message: Message): WireMessage {
 export function serializeMessages(messages: Message[]): WireMessage[] {
   const wire: WireMessage[] = []
   for (const message of messages) {
-    assertTextOnly(message.content)
     if (message.role === 'system') {
       wire.push({ role: 'system', content: flattenText(message.content) })
       continue
@@ -124,7 +132,7 @@ export function serializeMessages(messages: Message[]): WireMessage[] {
     // user role: tool results ride in user messages in the harness
     // vocabulary, but DeepSeek wants them as role:'tool' messages.
     const toolResults = message.content.filter(block => block.type === 'tool-result')
-    const text = flattenText(message.content)
+    const text = flattenText(message.content) + droppedImageNote(message.content)
     if (text.length > 0 || toolResults.length === 0) {
       wire.push({ role: 'user', content: text })
     }
@@ -133,7 +141,7 @@ export function serializeMessages(messages: Message[]): WireMessage[] {
         role: 'tool',
         tool_call_id: result.toolCallId,
         // Empty tool output still needs SOME content on the wire.
-        content: flattenText(result.content) || '(no output)',
+        content: flattenText(result.content) + droppedImageNote(result.content) || '(no output)',
       })
     }
   }
