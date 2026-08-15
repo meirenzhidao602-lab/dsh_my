@@ -872,23 +872,36 @@ describe('provider profile lifecycle', () => {
     expect(new LlmError('x', 'X')).toBeInstanceOf(Error)
   })
 
-  it('rejects unsupported or unresolved image input before provider I/O', async () => {
-    const adapter = adapterOf({ openai: {}, deepseek: {} })
-    const drain = async (options: Parameters<PiAiAdapter['stream']>[0]): Promise<void> => {
-      for await (const _chunk of adapter.stream(options)) { /* drain */ }
-    }
-
-    await expect(drain({
+  it('drops image blocks on a text-only route, sending a note instead of rejecting', async () => {
+    const server = await mockServer([{ events: textEvents }])
+    const adapter = adapterOf({ deepseek: { baseURL: server.url } })
+    const chunks: unknown[] = []
+    for await (const chunk of adapter.stream({
       provider: 'deepseek',
       model: 'deepseek-v4-flash',
       messages: [createUserMessage({
         content: [{ type: 'image', attachment: IMAGE_REF }],
         source: { kind: 'plugin', plugin: 'test' },
       })],
-    })).rejects.toMatchObject({ code: 'UNSUPPORTED_CONTENT' })
+    })) { chunks.push(chunk) }
+    expect(chunks.length).toBeGreaterThan(0)
+    expect(server.paths).toEqual(['/chat/completions'])
+    const bodyText = JSON.stringify(server.requests[0])
+    expect(bodyText).not.toContain('image_url')
+    expect(bodyText).toContain('[attachment note]')
+  })
+
+  it('still rejects image input when the image-capable route has no attachment store', async () => {
+    const imageModel = getBuiltinModels('openai').find(model => model.input.includes('image'))
+    expect(imageModel).toBeDefined()
+    const adapter = adapterOf({ openai: {} })
+    const drain = async (options: Parameters<PiAiAdapter['stream']>[0]): Promise<void> => {
+      for await (const _chunk of adapter.stream(options)) { /* drain */ }
+    }
+
     await expect(drain({
       provider: 'openai',
-      model: 'gpt-4.1',
+      model: imageModel!.id,
       messages: [createUserMessage({
         content: [{ type: 'image', attachment: IMAGE_REF }],
         source: { kind: 'plugin', plugin: 'test' },
@@ -896,7 +909,7 @@ describe('provider profile lifecycle', () => {
     })).rejects.toMatchObject({ code: 'UNSUPPORTED_CONTENT' })
     await expect(drain({
       provider: 'openai',
-      model: 'gpt-4.1',
+      model: imageModel!.id,
       messages: [createUserMessage({
         content: [{
           type: 'tool-result',

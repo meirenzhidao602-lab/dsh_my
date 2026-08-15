@@ -871,9 +871,9 @@ describe('DeepSeekAdapter against a mock server', () => {
   })
 
   it.each(['deepseek-v4-flash', 'unlisted-pass-through'])(
-    'rejects image input for text-only model %s before credentials, attachments, or fetch',
+    'degrades image input for text-only model %s without resolving attachments',
     async (model) => {
-      const server = await mockServer([])
+      const server = await mockServer([{ kind: 'sse', events: textEvents }])
       const resolveApiKey = vi.fn(() => Promise.resolve('k'))
       const resolveAttachments = vi.fn(() => ({}) as AttachmentStore)
       const adapter = new DeepSeekAdapter({
@@ -883,17 +883,18 @@ describe('DeepSeekAdapter against a mock server', () => {
         resolveAttachments,
       })
 
-      await expect(drain(adapter.stream({
+      await drain(adapter.stream({
         provider: 'deepseek-official',
         model,
         messages: [createUserMessage({
           content: [{ type: 'image', attachment: imageRef }],
           source: { kind: 'plugin', plugin: 'test' },
         })],
-      }))).rejects.toMatchObject({ code: 'UNSUPPORTED_CONTENT' })
-      expect(resolveApiKey).not.toHaveBeenCalled()
+      }))
+      expect(resolveApiKey).toHaveBeenCalledOnce()
       expect(resolveAttachments).not.toHaveBeenCalled()
-      expect(server.requests).toHaveLength(0)
+      expect(server.requests).toHaveLength(1)
+      expect(JSON.stringify(server.requests[0])).toContain('[attachment note]')
     },
   )
 

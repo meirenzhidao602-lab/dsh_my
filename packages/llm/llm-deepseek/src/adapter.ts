@@ -443,18 +443,14 @@ export class DeepSeekAdapter extends LlmAdapter {
     let attachments: AttachmentStore | undefined
     if (hasImages) {
       const model = connection.models.find(entry => entry.id === options.model)
-      if (model?.inputModalities?.includes('image') !== true) {
-        throw new LlmError(
-          `DeepSeek model "${options.model}" does not accept image input.`,
-          'UNSUPPORTED_CONTENT',
-        )
-      }
-      attachments = this.config.resolveAttachments?.()
-      if (attachments === undefined) {
-        throw new LlmError(
-          'DeepSeek image conversion requires the durable attachment service.',
-          'UNSUPPORTED_CONTENT',
-        )
+      if (model?.inputModalities?.includes('image') === true) {
+        attachments = this.config.resolveAttachments?.()
+        if (attachments === undefined) {
+          throw new LlmError(
+            'DeepSeek image conversion requires the durable attachment service.',
+            'UNSUPPORTED_CONTENT',
+          )
+        }
       }
     }
     const apiKey = await this.config.resolveApiKey(connection)
