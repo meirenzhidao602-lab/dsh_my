@@ -132,6 +132,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  delete window.deepseekApp
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -140,6 +141,25 @@ describe('AppFrame', () => {
   it('renders three tracks from store state', () => {
     const { frame } = mountFrame()
     expect(tracks(frame)).toEqual([280, 0])
+    expect(frame.style.getPropertyValue('--dsh-desktop-titlebar-height')).toBe('0px')
+    expect(frame.hasAttribute('data-desktop-titlebar')).toBe(false)
+  })
+
+  it('reserves a separate titlebar row for the Windows desktop controls', () => {
+    window.deepseekApp = {
+      platform: 'win32',
+      windowControls: {
+        minimize: vi.fn(),
+        toggleMaximize: vi.fn(),
+        close: vi.fn(),
+        onStateChange: () => () => {},
+      },
+    }
+    const { frame, getByRole } = mountFrame()
+    expect(frame.style.getPropertyValue('--dsh-desktop-titlebar-height')).toBe('40px')
+    expect(frame.hasAttribute('data-desktop-titlebar')).toBe(true)
+    expect(getByRole('button', { name: '最小化' })).toBeTruthy()
+    expect(frame.querySelector('[data-shell-overlay]')?.querySelector('[aria-label="最小化"]')).toBeNull()
   })
 
   it('renders the session pair with empty owner shares (sessionId is framework-standard)', () => {

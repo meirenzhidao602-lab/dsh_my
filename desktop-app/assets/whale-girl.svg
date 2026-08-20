@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="bg">
+      <rect x="8" y="8" width="240" height="240" rx="56" />
+    </clipPath>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#4d6bfe" />
+  <g clip-path="url(#bg)">
+    <!-- 水柱 -->
+    <circle cx="128" cy="34" r="10" fill="#a0ccff" opacity="0.9" />
+    <circle cx="112" cy="26" r="7" fill="#a0ccff" opacity="0.8" />
+    <circle cx="144" cy="26" r="7" fill="#a0ccff" opacity="0.8" />
+    <!-- 蝴蝶结 -->
+    <path d="M104 64c-14-18-30-10-22 6 6 13 18 8 22 0z" fill="#ff7a9e" />
+    <path d="M152 64c14-18 30-10 22 6-6 13-18 8-22 0z" fill="#ff7a9e" />
+    <circle cx="128" cy="66" r="8" fill="#ff6691" />
+    <!-- 鲸鱼身体 -->
+    <ellipse cx="128" cy="152" rx="92" ry="74" fill="#5b8def" />
+    <ellipse cx="128" cy="188" rx="64" ry="42" fill="#eaf2ff" />
+    <!-- 眼睛 -->
+    <circle cx="94" cy="132" r="15" fill="#1f2937" />
+    <circle cx="162" cy="132" r="15" fill="#1f2937" />
+    <circle cx="89" cy="127" r="5" fill="#fff" />
+    <circle cx="157" cy="127" r="5" fill="#fff" />
+    <!-- 腮红 -->
+    <circle cx="70" cy="160" r="11" fill="#ff9eb5" opacity="0.6" />
+    <circle cx="186" cy="160" r="11" fill="#ff9eb5" opacity="0.6" />
+    <!-- 微笑 -->
+    <ellipse cx="128" cy="168" rx="14" ry="7" fill="#1f2937" opacity="0.86" />
+  </g>
+</svg>

@@ -8,9 +8,21 @@
  * wrote itself, so foreign attributes, metadata, and inline styles survive.
  */
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type {} from './desktop-shell.ts'
 
 /** Body attribute selecting the dark base palette in the token stylesheets. */
 export const DARK_ATTRIBUTE = 'data-ds-dark-theme'
+
+/** Fallback overlay ink for the native titlebar controls when no token is computed yet. */
+const SYMBOL_FALLBACK = { light: '#0f1115', dark: '#f9fafb' } as const
+
+/**
+ * Body variable carrying the composited (opaque) page background for the
+ * desktop titlebar strip: the strip must paint a solid bar over whatever the
+ * page background image/gradient shows through, so it follows the computed
+ * body fill rather than any single token. Tracked in the retraction set.
+ */
+export const TITLEBAR_BG_VARIABLE = '--dsh-desktop-titlebar-bg'
 
 /** Applies theme snapshots to the document; one instance per plugin fiber. */
 export class ThemePresenter {
@@ -46,8 +58,22 @@ export class ThemePresenter {
       body.style.setProperty(name, value)
       this.appliedTokens.push(name)
     }
-    this.themeColorMeta.content = getComputedStyle(body).backgroundColor
+    const computed = getComputedStyle(body)
+    const background = computed.backgroundColor
+    this.themeColorMeta.content = background
     if (!this.themeColorMeta.isConnected) document.head.append(this.themeColorMeta)
+    // The desktop titlebar strip paints the composited background so the bar
+    // reads solid above any background art; tracked for retraction like a token.
+    if (!this.appliedTokens.includes(TITLEBAR_BG_VARIABLE)) this.appliedTokens.push(TITLEBAR_BG_VARIABLE)
+    body.style.setProperty(TITLEBAR_BG_VARIABLE, background)
+    // Desktop shell sync: supported native overlays and the frameless window
+    // backing surface follow the rendered body fill. The computed background
+    // is authoritative only after the theme tokens are applied. No-op in
+    // plain browsers.
+    const symbolColor = computed.getPropertyValue('--dsw-alias-label-primary').trim()
+      || SYMBOL_FALLBACK[scheme]
+    window.deepseekApp?.setOverlayColor?.(background, symbolColor)
+    window.deepseekApp?.setBackgroundColor?.(background)
   }
 
   /** Retract root color-scheme, the palette attribute, token variables, and the owned metadata node. */

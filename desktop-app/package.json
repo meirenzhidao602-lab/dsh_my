@@ -1,0 +1,42 @@
+{
+  "name": "deepseek-harness-desktop",
+  "version": "1.0.0",
+  "description": "DeepSeek Harness desktop wrapper (E drive)",
+  "main": "main.js",
+  "scripts": {
+    "start": "node generate-icon.js && electron .",
+    "icon": "node generate-icon.js",
+    "pack": "npm run icon && electron-builder --dir",
+    "dist": "npm run icon && electron-builder"
+  },
+  "author": "DeepSeek",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.deepseek.harness",
+    "productName": "DeepSeek Harness",
+    "files": [
+      "main.js",
+      "preload.js",
+      "pet-preload.js",
+      "generate-icon.js",
+      "assets/**/*",
+      "icon.png",
+      "offline.html"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DeepSeek Harness"
+    }
+  }
+}

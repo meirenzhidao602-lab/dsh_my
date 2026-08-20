@@ -145,7 +145,8 @@ describe('serializeMessages', () => {
       source: { kind: 'plugin', plugin: 'test' },
     })])
     expect(wire).toHaveLength(1)
-    expect(wire[0]).toEqual({ role: 'user', content: expect.stringContaining('[attachment note]') })
+    expect(wire[0]?.role).toBe('user')
+    expect(wire[0]?.content).toContain('[系统提示]')
   })
 
   it('emits an empty user message rather than dropping block-less messages', () => {

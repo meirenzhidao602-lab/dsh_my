@@ -1,0 +1,109 @@
+.zone {
+  position: fixed;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 9999;
+}
+.pills {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  padding: 6px 8px;
+  transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.zone:hover .pills {
+  opacity: 0;
+  transform: scale(0.82);
+  pointer-events: none;
+}
+.pill {
+  width: 16px;
+  height: 4px;
+  border-radius: 999px;
+  background: #c9ced6;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.2s ease, width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pill:hover {
+  background: #9aa3b2;
+}
+.pillActive {
+  width: 24px;
+  height: 4px;
+  border-radius: 999px;
+  background: #2979ff;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.2s ease, width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.card {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 210px;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  padding: 8px 10px 10px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-50%) translateX(14px) scale(0.97);
+  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.3s;
+}
+.zone:hover .card {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(-50%) translateX(0) scale(1);
+  transition: opacity 0.16s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+}
+.header {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1a73e8;
+  padding: 4px 6px 8px;
+  border-bottom: 1px solid #eef0f3;
+  margin-bottom: 4px;
+}
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 6px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.18s ease;
+}
+.row:hover {
+  background: #eef4ff;
+}
+.rowActive {
+  background: #eef4ff;
+}
+.text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #5f6368;
+  max-height: 36px;
+  overflow: hidden;
+  word-break: break-all;
+  transition: max-height 0.3s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease;
+}
+.row:hover .text {
+  max-height: 160px;
+  color: #1f2329;
+}
+.rowActive .text {
+  color: #1a73e8;
+}

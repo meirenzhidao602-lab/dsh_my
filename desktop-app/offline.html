@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>DeepSeek Harness 未连接</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #f5f7fa;
+        color: #1f2329;
+        font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      }
+      .card {
+        max-width: 520px;
+        padding: 40px 44px;
+        background: #fff;
+        border-radius: 16px;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, .08);
+        text-align: center;
+      }
+      .whale {
+        font-size: 72px;
+        line-height: 1;
+        margin-bottom: 12px;
+      }
+      h1 { font-size: 20px; margin: 8px 0 12px; }
+      p { color: #5f6b7a; line-height: 1.7; margin: 6px 0; }
+      code {
+        background: #eef2f6;
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-family: Consolas, monospace;
+      }
+      button {
+        margin-top: 20px;
+        border: 0;
+        background: #4d6bfe;
+        color: #fff;
+        padding: 10px 22px;
+        border-radius: 8px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button:hover { background: #3a57e0; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="whale">🐳</div>
+      <h1>正在连接 DeepSeek Harness 服务</h1>
+      <p>应用会自动在本机拉起服务（默认 <code>http://127.0.0.1:3080/</code>），就绪后自动进入界面。</p>
+      <p>如果长时间停留在此页，请检查本机 Node.js 是否可用，或点击下方按钮重试。</p>
+      <button onclick="location.reload()">重试连接</button>
+    </div>
+  </body>
+</html>

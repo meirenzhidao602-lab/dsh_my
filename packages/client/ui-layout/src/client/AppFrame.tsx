@@ -11,10 +11,11 @@
  * zero self-made hooks.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import { computeColumns, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT } from './columns.ts'
 import type { createLayoutStore } from './stores.ts'
+import { TITLEBAR_HEIGHT, WindowControls } from './WindowControls.tsx'
 import css from './AppFrame.module.css'
 
 /** Full composed props: runtime share + child-slot render share + store share. */
@@ -160,16 +161,24 @@ export function AppFrame({
   const onDetailsDrag = useCallback((dx: number) => {
     actions.setDetails(detailsBase.current - dx)
   }, [actions])
+  const desktopTitlebar = window.deepseekApp?.platform === 'win32'
+    && window.deepseekApp.windowControls !== undefined
+  const frameStyle = {
+    gridTemplateColumns: `${cols.sidebar}px minmax(0, 1fr) ${cols.details}px`,
+    '--dsh-desktop-titlebar-height': desktopTitlebar ? `${TITLEBAR_HEIGHT}px` : '0px',
+  } as CSSProperties
 
   return (
     <div
       ref={frameRef}
       className={css.frame}
-      style={{ gridTemplateColumns: `${cols.sidebar}px minmax(0, 1fr) ${cols.details}px` }}
+      style={frameStyle}
+      data-desktop-titlebar={desktopTitlebar || undefined}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
       data-details-collapsed={cols.details === 0 || undefined}
       data-dragging={dragging || undefined}
     >
+      <WindowControls />
       <div className={css.sidebarCol}>
         {/* Render-site slot call with live concession output: a closed
             sidebar keeps the mounted slot at the compact-rail width, and the
