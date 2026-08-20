@@ -39,3 +39,21 @@ apps/web/dist/
 worktrees/
 .agents/worktrees/
 .typert-*/
+
+# Local user state and generated artifacts
+AGENT_MEMORY.md
+agent-scripts/
+desktop-app/node_modules/
+desktop-app/.npmrc
+desktop-app/capture-*.png
+/.npmrc
+.dsh-attachments/
+.workbuddy/
+dsh_web.log*
+rebuild_log.txt
+screenshot_original.png
+vitest-tmp.log
+tmp-rev.cjs
+_open_browser.bat
+start-hidden.vbs
+start.bat

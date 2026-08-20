@@ -1,0 +1,477 @@
+/**
+ * DeepSeek Harness 桌面封装入口（独立应用版）
+ *
+ * 行为：
+ * 1. 启动时检测本机 DeepSeek Harness Web 服务（默认 http://127.0.0.1:3080/）；
+ *    未运行则自动拉起仓库内的 `dsh web` 子进程，就绪后加载界面，无需手动开网页。
+ * 2. 常驻 Windows 系统托盘：托盘图标 + 提示文字，右键菜单可打开主界面或退出；
+ *    提示文字实时显示服务在线/离线状态，后台任务在窗口关闭后继续运行。
+ * 3. 点击窗口关闭按钮时最小化到托盘；从托盘菜单“退出”才真正结束应用，
+ *    并且只结束由本应用拉起的服务，外部已存在的服务不受影响。
+ */
+const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, screen } = require('electron')
+const path = require('path')
+const http = require('http')
+const { spawn } = require('child_process')
+
+// 首次启动时自动生成鲸鱼卡通图标
+const { ensureIcon } = require('./generate-icon')
+ensureIcon()
+
+// Windows 任务栏分组/图标归属
+app.setAppUserModelId('com.deepseek.harness')
+
+// 默认指向本机 DeepSeek Harness 服务
+const APP_URL = process.env.DEEPSEEK_APP_URL || 'http://127.0.0.1:3080/'
+const ICON_PATH = path.join(__dirname, 'icon.png')
+const OFFLINE_PATH = path.join(__dirname, 'offline.html')
+const PET_PRELOAD_PATH = path.join(__dirname, 'pet-preload.js')
+
+// 初始窗口背景（页面渲染前兜底；页面加载后由前端插件按当前皮肤推色覆盖）
+const INITIAL_BACKGROUND = '#151517'
+// 非 Windows 平台保留原生三键 overlay 的初始 token（Windows 改用自绘三键）
+const TITLEBAR_LIGHT = { color: '#ffffff', symbolColor: '#0f1115' }
+const TITLEBAR_DARK = { color: '#151517', symbolColor: '#f9fafb' }
+
+const IS_WIN32 = process.platform === 'win32'
+const IS_DARWIN = process.platform === 'darwin'
+
+// Web 服务子进程启动参数（与手动 `dsh web` 一致）
+const REPO_DIR = path.resolve(__dirname, '..')
+const NODE_BIN = process.env.DSH_NODE_BIN || 'node'
+const WEB_ARGS = ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'web']
+
+let mainWindow = null
+let petWindow = null
+let tray = null
+let serverChild = null
+let quitting = false
+let serverOnline = false
+
+/** 判断本机服务是否活着 */
+function isServerAlive(url, timeout = 1500) {
+  return new Promise((resolve) => {
+    let target
+    try {
+      target = new URL(url)
+    } catch {
+      resolve(false)
+      return
+    }
+    const req = http.get(
+      {
+        hostname: target.hostname,
+        port: target.port || 80,
+        path: target.pathname || '/',
+        timeout,
+      },
+      (res) => {
+        res.resume()
+        resolve(true)
+      },
+    )
+    req.on('timeout', () => {
+      req.destroy()
+      resolve(false)
+    })
+    req.on('error', () => resolve(false))
+  })
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/** 拉起本机 dsh web 服务（仅当当前没有服务时由 ensureServer 调用） */
+function spawnServer() {
+  if (serverChild) return
+  try {
+    serverChild = spawn(NODE_BIN, WEB_ARGS, {
+      cwd: REPO_DIR,
+      windowsHide: true,
+      stdio: 'ignore',
+      env: { ...process.env },
+    })
+    serverChild.on('error', () => {
+      serverChild = null
+    })
+    serverChild.on('exit', () => {
+      serverChild = null
+    })
+  } catch {
+    serverChild = null
+  }
+}
+
+/** 确保服务在线：已有则直接用，没有则拉起并等待就绪 */
+async function ensureServer(timeoutMs) {
+  if (await isServerAlive(APP_URL)) {
+    serverOnline = true
+    return true
+  }
+  spawnServer()
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (await isServerAlive(APP_URL)) {
+      serverOnline = true
+      return true
+    }
+    await sleep(1000)
+  }
+  return false
+}
+
+/** 只结束由本应用拉起的服务子进程 */
+function stopServerIfOwned() {
+  if (serverChild) {
+    try {
+      serverChild.kill()
+    } catch {
+      // 子进程已退出
+    }
+    serverChild = null
+  }
+}
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    mainWindow = createWindow()
+    isServerAlive(APP_URL).then((alive) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return
+      if (alive) mainWindow.loadURL(APP_URL)
+      else mainWindow.loadFile(OFFLINE_PATH)
+    })
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+/** Return one Electron bounds rectangle covering every connected display. */
+function virtualDesktopBounds() {
+  const displays = screen.getAllDisplays()
+  const left = Math.min(...displays.map((display) => display.bounds.x))
+  const top = Math.min(...displays.map((display) => display.bounds.y))
+  const right = Math.max(...displays.map((display) => display.bounds.x + display.bounds.width))
+  const bottom = Math.max(...displays.map((display) => display.bounds.y + display.bounds.height))
+  return { x: left, y: top, width: right - left, height: bottom - top }
+}
+
+/** Keep the transparent pet overlay aligned with the current virtual desktop. */
+function syncPetWindowBounds() {
+  if (!petWindow || petWindow.isDestroyed()) return
+  petWindow.setBounds(virtualDesktopBounds(), false)
+}
+
+/** Create one click-through transparent window that carries the Web pet plugin. */
+function createPetWindow() {
+  if (petWindow && !petWindow.isDestroyed()) return petWindow
+  const bounds = virtualDesktopBounds()
+  const win = new BrowserWindow({
+    ...bounds,
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    hasShadow: false,
+    focusable: true,
+    webPreferences: {
+      preload: PET_PRELOAD_PATH,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  })
+
+  petWindow = win
+  win.removeMenu()
+  win.setAlwaysOnTop(true, 'floating')
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  // The overlay covers the virtual desktop, so transparent pixels must pass
+  // input to the application underneath. pet-preload turns input back on only
+  // while the pointer is over the sprite, its bubbles, panel, or summon button.
+  win.setIgnoreMouseEvents(true, { forward: true })
+  win.webContents.on('did-start-loading', () => {
+    if (!win.isDestroyed()) win.setIgnoreMouseEvents(true, { forward: true })
+  })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (event, url) => {
+    const target = new URL(url)
+    const appOrigin = new URL(APP_URL).origin
+    if (target.origin !== appOrigin) event.preventDefault()
+  })
+  win.on('closed', () => {
+    if (petWindow === win) petWindow = null
+  })
+  return win
+}
+
+/** Load and reveal the detached pet after the local Web service is ready. */
+async function showPetWindow() {
+  const win = createPetWindow()
+  const url = new URL(APP_URL)
+  url.searchParams.set('dsh-pet-window', '1')
+  await win.loadURL(url.toString())
+  if (!win.isDestroyed()) win.showInactive()
+}
+
+/** A detached-pet failure must not prevent the main application from loading. */
+async function tryShowPetWindow() {
+  try {
+    await showPetWindow()
+  } catch {
+    if (petWindow && !petWindow.isDestroyed()) petWindow.destroy()
+    petWindow = null
+  }
+}
+
+function updateTrayStatus() {
+  if (!tray) return
+  const label = serverOnline ? '服务在线' : '服务离线'
+  tray.setToolTip(`DeepSeek Harness · ${label}`)
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: '打开 DeepSeek Harness', click: () => showMainWindow() },
+      { label: `状态：${label}`, enabled: false },
+      { type: 'separator' },
+      { label: '退出', click: () => quitApp() },
+    ]),
+  )
+}
+
+function createTray() {
+  const image = nativeImage.createFromPath(ICON_PATH)
+  const trayIcon = image.isEmpty() ? nativeImage.createEmpty() : image.resize({ width: 16, height: 16 })
+  tray = new Tray(trayIcon)
+  tray.setToolTip('DeepSeek Harness')
+  tray.on('click', () => showMainWindow())
+  tray.on('double-click', () => showMainWindow())
+  updateTrayStatus()
+}
+
+function quitApp() {
+  quitting = true
+  stopServerIfOwned()
+  app.quit()
+}
+
+function createWindow() {
+  const icon = nativeImage.createFromPath(ICON_PATH)
+
+  const windowOptions = {
+    width: 1280,
+    height: 820,
+    minWidth: 960,
+    minHeight: 600,
+    title: 'DeepSeek Harness',
+    icon: icon.isEmpty() ? undefined : icon,
+    autoHideMenuBar: true,
+    backgroundColor: INITIAL_BACKGROUND,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  }
+
+  if (IS_WIN32) {
+    // Windows：完全自绘顶栏 + 三键，去掉原生标题栏和边框，页面通过
+    // -webkit-app-region 控制拖动区，自绘按钮通过 IPC 操作窗口。
+    Object.assign(windowOptions, { frame: false })
+  } else if (IS_DARWIN) {
+    // macOS：隐藏标题栏文字，保留左上角红绿灯。
+    Object.assign(windowOptions, { titleBarStyle: 'hidden' })
+  } else {
+    // Linux 等其他平台：保留原生三键 overlay。
+    Object.assign(windowOptions, { titleBarStyle: 'hidden', titleBarOverlay: TITLEBAR_LIGHT })
+  }
+
+  const win = new BrowserWindow(windowOptions)
+
+  // 去掉默认菜单栏，更像原生 App
+  win.removeMenu()
+
+  // 点击关闭按钮：隐藏到托盘，后台任务继续运行
+  win.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault()
+      win.hide()
+    }
+  })
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    // 外部 http/https 链接用系统浏览器打开；其他协议一律拦掉
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  // 防止用户导航到非本机服务页面；外部地址交给系统浏览器
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!/^https?:\/\//i.test(url)) return
+    const current = new URL(win.webContents.getURL())
+    const next = new URL(url)
+    if (next.origin !== current.origin) {
+      event.preventDefault()
+      shell.openExternal(url)
+    }
+  })
+
+  win.on('page-title-updated', (event, title) => {
+    // 保留网页标题，也可以改成固定标题
+    if (title) win.setTitle(`${title} — DeepSeek Harness`)
+  })
+
+  // 窗口最大化/还原状态同步给前端，用于切换 最大化/还原 图标。
+  function emitWindowState() {
+    if (!win || win.isDestroyed()) return
+    win.webContents.send('dsh:window-state', { maximized: win.isMaximized() })
+  }
+  win.on('maximize', emitWindowState)
+  win.on('unmaximize', emitWindowState)
+
+  return win
+}
+
+/** 由 renderer 的 webContents 拿到对应 BrowserWindow。 */
+function windowFromEvent(event) {
+  return BrowserWindow.fromWebContents(event.sender) || mainWindow
+}
+
+/** 页面插件推色：同步原生三键 overlay 的颜色（跟随主题切换） */
+ipcMain.on('dsh:set-overlay', (_event, payload) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  const { color, symbolColor } = payload || {}
+  if (typeof color !== 'string' || typeof symbolColor !== 'string') return
+  try {
+    mainWindow.setTitleBarOverlay({ color, symbolColor })
+  } catch {
+    // 某些平台/窗口形态不支持动态改 overlay，忽略即可
+  }
+})
+
+/** 页面插件推色：同步窗口背景（Windows 无边框下避免边缘/拉伸闪白） */
+ipcMain.on('dsh:set-background', (_event, color) => {
+  if (typeof color !== 'string') return
+  let electronColor = color
+  const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(color)
+  if (rgb) {
+    const channels = rgb.slice(1).map(Number)
+    if (channels.some((channel) => channel > 255)) return
+    electronColor = `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+  } else if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
+    return
+  }
+  const win = windowFromEvent(_event)
+  if (!win || win.isDestroyed()) return
+  win.setBackgroundColor(electronColor)
+})
+
+/** 自绘窗口控制：最小化 */
+ipcMain.on('dsh:window-minimize', (event) => {
+  const win = windowFromEvent(event)
+  if (win && !win.isDestroyed()) win.minimize()
+})
+
+/** 自绘窗口控制：最大化/还原切换 */
+ipcMain.on('dsh:window-maximize', (event) => {
+  const win = windowFromEvent(event)
+  if (!win || win.isDestroyed()) return
+  if (win.isMaximized()) win.unmaximize()
+  else win.maximize()
+})
+
+/** 自绘窗口控制：关闭（走既有 close 逻辑 → 隐藏到托盘） */
+ipcMain.on('dsh:window-close', (event) => {
+  const win = windowFromEvent(event)
+  if (win && !win.isDestroyed()) win.close()
+})
+
+/** Toggle hit testing for the transparent desktop-pet overlay. */
+ipcMain.on('dsh:pet-interactive', (event, interactive) => {
+  if (!petWindow || petWindow.isDestroyed() || event.sender !== petWindow.webContents) return
+  petWindow.setIgnoreMouseEvents(interactive !== true, interactive === true ? undefined : { forward: true })
+})
+
+/** A session bubble in the detached pet brings the main application forward. */
+ipcMain.on('dsh:pet-open-main', (event) => {
+  if (!petWindow || petWindow.isDestroyed() || event.sender !== petWindow.webContents) return
+  showMainWindow()
+})
+
+async function init() {
+  mainWindow = createWindow()
+  createTray()
+
+  const ok = await ensureServer(90_000)
+  if (ok) {
+    await mainWindow.loadURL(APP_URL)
+    await tryShowPetWindow()
+  } else {
+    await mainWindow.loadFile(OFFLINE_PATH)
+    // 服务一直没起来时，定期探测，一旦恢复自动切回界面
+    const retry = setInterval(async () => {
+      if (quitting) {
+        clearInterval(retry)
+        return
+      }
+      if (await isServerAlive(APP_URL)) {
+        clearInterval(retry)
+        serverOnline = true
+        updateTrayStatus()
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          await mainWindow.loadURL(APP_URL)
+        }
+        await tryShowPetWindow()
+      }
+    }, 3000)
+  }
+
+  // 定期刷新托盘状态
+  setInterval(async () => {
+    serverOnline = await isServerAlive(APP_URL)
+    updateTrayStatus()
+  }, 10_000)
+
+  screen.on('display-added', syncPetWindowBounds)
+  screen.on('display-removed', syncPetWindowBounds)
+  screen.on('display-metrics-changed', syncPetWindowBounds)
+}
+
+// 单实例：重复启动时聚焦已有窗口
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    showMainWindow()
+  })
+
+  app.whenReady().then(() => {
+    init().catch(() => {})
+  })
+
+  app.on('activate', () => {
+    showMainWindow()
+  })
+}
+
+app.on('before-quit', () => {
+  quitting = true
+  screen.removeListener('display-added', syncPetWindowBounds)
+  screen.removeListener('display-removed', syncPetWindowBounds)
+  screen.removeListener('display-metrics-changed', syncPetWindowBounds)
+  stopServerIfOwned()
+})
+
+// 托盘常驻：窗口全部关闭也不退出
+app.on('window-all-closed', () => {
+  // 保持后台运行，等待托盘操作
+})

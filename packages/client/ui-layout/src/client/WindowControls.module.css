@@ -1,0 +1,50 @@
+/* The titlebar is AppFrame's first grid row, not a viewport overlay. */
+.titlebar {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  z-index: 100;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  min-width: 0;
+  min-height: 0;
+  background: var(--dsh-desktop-titlebar-bg, var(--dsw-alias-bg-base));
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+/* Caption buttons live inside the bar's right end; clicking them must never
+   drag the window. */
+.controls {
+  display: flex;
+  flex: none;
+  height: 100%;
+  border-left: 1px solid var(--dsw-alias-border-l2);
+  -webkit-app-region: no-drag;
+}
+
+.button,
+.close {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: default;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.button:hover {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The close button keeps the Windows convention in every theme. */
+.close:hover {
+  background: #e81123;
+  color: #ffffff;
+}

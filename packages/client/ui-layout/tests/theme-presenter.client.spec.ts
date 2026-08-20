@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
-import { DARK_ATTRIBUTE, ThemePresenter } from '@deepseek-ai/dsh-client-ui-layout/src/client/theme-presenter.ts'
+import { DARK_ATTRIBUTE, TITLEBAR_BG_VARIABLE, ThemePresenter } from '@deepseek-ai/dsh-client-ui-layout/src/client/theme-presenter.ts'
 
 const LIGHT_THEME_COLOR = 'rgb(255, 255, 255)'
 const DARK_THEME_COLOR = 'rgb(21, 21, 23)'
@@ -19,6 +19,7 @@ function snapshot(colorScheme: 'light' | 'dark', tokens: Record<string, string> 
 
 function clearThemePresentation(): void {
   document.head.querySelectorAll('meta[name="theme-color"], style[data-theme-presenter-test]').forEach((node) => { node.remove() })
+  delete window.deepseekApp
 }
 
 function themeColorMeta(): HTMLMetaElement | null {
@@ -85,7 +86,32 @@ describe('ThemePresenter', () => {
     expect(document.documentElement.style.colorScheme).toBe('')
     expect(document.body.hasAttribute(DARK_ATTRIBUTE)).toBe(false)
     expect(document.body.style.getPropertyValue('--dsw-alias-bg')).toBe('')
+    expect(document.body.style.getPropertyValue(TITLEBAR_BG_VARIABLE)).toBe('')
     expect(document.body.style.getPropertyValue('--foreign')).toBe('kept')
     expect(meta?.isConnected).toBe(false)
+  })
+
+  it('pushes the rendered background and label ink to the desktop shell bridge', () => {
+    const overlay: Array<{ color: string; symbolColor: string }> = []
+    const background: string[] = []
+    window.deepseekApp = {
+      setOverlayColor: (color, symbolColor) => { overlay.push({ color, symbolColor }) },
+      setBackgroundColor: (color) => { background.push(color) },
+    }
+    const presenter = new ThemePresenter()
+    presenter.apply(snapshot('dark', { '--dsw-alias-label-primary': '#abcdef' }))
+    expect(overlay).toHaveLength(1)
+    expect(overlay.at(0)!.color).toBe(DARK_THEME_COLOR)
+    expect(overlay.at(0)!.symbolColor).toBe('#abcdef')
+    expect(background).toEqual([DARK_THEME_COLOR])
+    // The titlebar strip variable carries the composited background.
+    expect(document.body.style.getPropertyValue(TITLEBAR_BG_VARIABLE)).toBe(DARK_THEME_COLOR)
+    presenter.apply(snapshot('light'))
+    expect(overlay).toHaveLength(2)
+    expect(overlay.at(1)!.color).toBe(LIGHT_THEME_COLOR)
+    // No token in this snapshot: the light scheme fallback ink applies.
+    expect(overlay.at(1)!.symbolColor).toBe('#0f1115')
+    expect(background).toEqual([DARK_THEME_COLOR, LIGHT_THEME_COLOR])
+    expect(document.body.style.getPropertyValue(TITLEBAR_BG_VARIABLE)).toBe(LIGHT_THEME_COLOR)
   })
 })

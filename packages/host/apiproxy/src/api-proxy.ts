@@ -2204,9 +2204,8 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
                 ? {}
                 : { reasoningEffort: ReasoningEffortId(reasoningEffort) },
             })
-            // Sessions may hold images while on any model: text-only routes
-            // drop them at the adapter with an honest note, so switching is
-            // never refused for pending or historical image content.
+            // Model selection is independent of durable image history; each
+            // adapter owns native conversion or an explicit text-only note.
             const selected: ModelSelection = {
               provider: resolved.provider,
               model: resolved.model,
@@ -2385,9 +2384,8 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         const hasImage = content.some(part => part.type === 'image')
         const admit = async (): Promise<RpcResponse<{ accepted: true }>> => {
           try {
-            // Images are always admitted: a text-only route drops them at the
-            // adapter and tells the model it cannot see them, so the turn
-            // answers "cannot recognize" instead of being refused up front.
+            // Image admission is model-neutral; adapters own request-time
+            // native conversion or explicit text-only degradation.
             const durable = await durablePromptContent(ctx, content)
             const message: UserMessage = createUserMessage({ content: durable, source })
             if (mode === 'steer') agent.steer(message)

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-07-29-atomic-web-image-admission.md
-2026-07-29-atomic-web-image-admission.md: dd2faf1e14c6147c80bcba571d5310899c2e8e22
-2026-07-29-atomic-web-image-admission.zh.md: 8f15f8848dcb38fe6be178b86082a72b4ff0c8eb
+2026-07-29-atomic-web-image-admission.md: 154c77f163d3e78ee44554a668a486e95104af15
+2026-07-29-atomic-web-image-admission.zh.md: 4b24518d00ca71103c1aee86bc5da604c6191c14
