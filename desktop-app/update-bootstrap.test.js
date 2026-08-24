@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict')
+const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises')
+const { tmpdir } = require('node:os')
+const path = require('node:path')
 const test = require('node:test')
-const { buildMatchesHead, ensureRepositoryReady } = require('./update-bootstrap')
+const { buildMatchesHead, clearStaleTaskBoardLock, ensureRepositoryReady } = require('./update-bootstrap')
 
 test('accepts the abbreviated commit emitted by the build record', () => {
   assert.equal(buildMatchesHead('1234567', '1234567890abcdef'), true)
@@ -49,4 +52,39 @@ test('refuses to start from an unrecorded build', async () => {
     readBuild: async () => undefined,
     run: async () => {},
   }), /without recording/u)
+})
+
+test('removes a task-board lock only after confirming its owner is absent', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'dsh-desktop-lock-'))
+  const lockPath = path.join(directory, 'ledger-v2.lock')
+  try {
+    await writeFile(lockPath, JSON.stringify({ pid: 22444, token: 'stale' }))
+    assert.deepEqual(await clearStaleTaskBoardLock({ lockPath, isAlive: () => false }), {
+      removed: true,
+      pid: 22444,
+    })
+    await assert.rejects(readFile(lockPath), error => error?.code === 'ENOENT')
+
+    await writeFile(lockPath, JSON.stringify({ pid: process.pid, token: 'live' }))
+    assert.deepEqual(await clearStaleTaskBoardLock({ lockPath, isAlive: () => true }), { removed: false })
+    assert.match(await readFile(lockPath, 'utf8'), /"live"/u)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('preserves a stale task-board lock replaced during inspection', async () => {
+  const values = [
+    JSON.stringify({ pid: 22444, token: 'inspected' }),
+    JSON.stringify({ pid: 22555, token: 'replacement' }),
+  ]
+  let removed = false
+
+  assert.deepEqual(await clearStaleTaskBoardLock({
+    lockPath: 'ledger-v2.lock',
+    read: async () => values.shift(),
+    remove: async () => { removed = true },
+    isAlive: () => false,
+  }), { removed: false })
+  assert.equal(removed, false)
 })

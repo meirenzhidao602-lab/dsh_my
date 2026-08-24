@@ -54,6 +54,10 @@ contextBridge.exposeInMainWorld('deepseekApp', {
   platform: process.platform,
   version: '1.0.0',
   desktopPet: { role: 'main' },
+  /** Retry checkout preparation and the owned Web service from the offline page. */
+  retryServer() {
+    ipcRenderer.send('dsh:retry-server')
+  },
   /** 页面插件把顶栏 overlay 颜色推给主进程（跟随主题）。 */
   setOverlayColor(color, symbolColor) {
     ipcRenderer.send('dsh:set-overlay', { color, symbolColor })

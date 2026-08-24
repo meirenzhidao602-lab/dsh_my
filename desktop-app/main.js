@@ -12,8 +12,10 @@
 const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, screen } = require('electron')
 const path = require('path')
 const http = require('http')
+const os = require('os')
+const { createWriteStream } = require('fs')
 const { spawn } = require('child_process')
-const { ensureRepositoryReady } = require('./update-bootstrap')
+const { clearStaleTaskBoardLock, ensureRepositoryReady } = require('./update-bootstrap')
 
 // 首次启动时自动生成鲸鱼卡通图标
 const { ensureIcon } = require('./generate-icon')
@@ -41,6 +43,9 @@ const IS_DARWIN = process.platform === 'darwin'
 
 // Web 服务子进程启动参数（与手动 `dsh web` 一致）
 const REPO_DIR = path.resolve(__dirname, '..')
+const DSH_HOME = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
+const TASK_BOARD_LOCK_PATH = path.join(DSH_HOME, 'task-board', 'ledger-v2.lock')
+const SERVER_LOG_PATH = path.join(DSH_HOME, 'desktop-server.log')
 const NODE_BIN = process.env.DSH_NODE_BIN || 'node'
 const WEB_ARGS = [
   '--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'web',
@@ -60,6 +65,8 @@ let serverOnline = false
 let updatePoll = null
 let restartingForUpdate = false
 let updateCheckRunning = false
+let startupRun = null
+let serverFailureMessage = null
 
 /** 判断本机服务是否活着 */
 function isServerAlive(url, timeout = 1500) {
@@ -97,23 +104,45 @@ function sleep(ms) {
 
 /** 拉起本机 dsh web 服务（仅当当前没有服务时由 ensureServer 调用） */
 function spawnServer() {
-  if (serverChild) return
+  if (serverChild) return serverChild
   try {
+    const log = createWriteStream(SERVER_LOG_PATH, { flags: 'w' })
+    log.on('error', (error) => {
+      serverFailureMessage = `无法写入诊断日志：${error.message}`
+    })
+    let stderr = ''
     const child = spawn(NODE_BIN, WEB_ARGS, {
       cwd: REPO_DIR,
       windowsHide: true,
-      stdio: 'ignore',
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env },
     })
     serverChild = child
+    serverFailureMessage = null
+    child.stdout.pipe(log, { end: false })
+    child.stderr.on('data', (chunk) => {
+      log.write(chunk)
+      stderr = `${stderr}${chunk.toString('utf8')}`.slice(-64 * 1024)
+    })
     child.on('error', () => {
       if (serverChild === child) serverChild = null
+      serverFailureMessage = `无法启动 Node.js；诊断日志：${SERVER_LOG_PATH}`
+      log.end()
     })
-    child.on('exit', () => {
+    child.on('exit', (code, signal) => {
       if (serverChild === child) serverChild = null
+      log.end()
+      if (quitting || restartingForUpdate || code === 0) return
+      const detail = stderr.split(/\r?\n/u).find(line => /^Error: dsh:/u.test(line))
+        ?? stderr.split(/\r?\n/u).find(line => /^Error:/u.test(line))
+      serverFailureMessage = `${detail ?? `服务进程退出：${code ?? signal ?? '未知状态'}`}；诊断日志：${SERVER_LOG_PATH}`
+      void loadOffline()
     })
+    return child
   } catch {
     serverChild = null
+    serverFailureMessage = `无法创建服务进程；诊断日志：${SERVER_LOG_PATH}`
+    return null
   }
 }
 
@@ -123,13 +152,15 @@ async function ensureServer(timeoutMs) {
     serverOnline = true
     return true
   }
-  spawnServer()
+  const child = spawnServer()
+  if (!child) return false
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     if (await isServerAlive(APP_URL)) {
       serverOnline = true
       return true
     }
+    if (serverChild !== child || child.exitCode !== null || child.signalCode !== null) return false
     await sleep(1000)
   }
   return false
@@ -218,13 +249,24 @@ function startUpdateMonitor() {
   }, UPDATE_POLL_MS)
 }
 
+/** Show the configured endpoint and the most recent startup failure. */
+async function loadOffline() {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  await mainWindow.loadFile(OFFLINE_PATH, {
+    query: {
+      url: APP_URL,
+      reason: serverFailureMessage ?? '',
+    },
+  })
+}
+
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     mainWindow = createWindow()
     isServerAlive(APP_URL).then((alive) => {
       if (!mainWindow || mainWindow.isDestroyed()) return
       if (alive) mainWindow.loadURL(APP_URL)
-      else mainWindow.loadFile(OFFLINE_PATH)
+      else void startWebExperience()
     })
   }
   if (mainWindow.isMinimized()) mainWindow.restore()
@@ -493,43 +535,48 @@ ipcMain.on('dsh:pet-open-main', (event) => {
   showMainWindow()
 })
 
+/** The offline page retries the complete preparation and owned-server path. */
+ipcMain.on('dsh:retry-server', (event) => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return
+  void startWebExperience()
+})
+
+/** Prepare the checkout, clear confirmed stale plugin state, and load the Web UI. */
+function startWebExperience() {
+  if (startupRun) return startupRun
+  startupRun = (async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false
+    await mainWindow.loadFile(BOOTSTRAP_PATH)
+    try {
+      await ensureRepositoryReady({ repository: REPO_DIR, env: process.env })
+      await clearStaleTaskBoardLock({ lockPath: TASK_BOARD_LOCK_PATH })
+    } catch (error) {
+      serverFailureMessage = `启动准备失败：${error instanceof Error ? error.message : String(error)}`
+      await loadOffline()
+      return false
+    }
+
+    const ok = await ensureServer(90_000)
+    if (!ok) {
+      await loadOffline()
+      return false
+    }
+    serverOnline = true
+    updateTrayStatus()
+    if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(APP_URL)
+    await tryShowPetWindow()
+    startUpdateMonitor()
+    return true
+  })().finally(() => {
+    startupRun = null
+  })
+  return startupRun
+}
+
 async function init() {
   mainWindow = createWindow()
   createTray()
-  await mainWindow.loadFile(BOOTSTRAP_PATH)
-
-  try {
-    await ensureRepositoryReady({ repository: REPO_DIR, env: process.env })
-  } catch {
-    await mainWindow.loadFile(OFFLINE_PATH)
-    return
-  }
-
-  const ok = await ensureServer(90_000)
-  if (ok) {
-    await mainWindow.loadURL(APP_URL)
-    await tryShowPetWindow()
-    startUpdateMonitor()
-  } else {
-    await mainWindow.loadFile(OFFLINE_PATH)
-    // 服务一直没起来时，定期探测，一旦恢复自动切回界面
-    const retry = setInterval(async () => {
-      if (quitting) {
-        clearInterval(retry)
-        return
-      }
-      if (await isServerAlive(APP_URL)) {
-        clearInterval(retry)
-        serverOnline = true
-        updateTrayStatus()
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          await mainWindow.loadURL(APP_URL)
-        }
-        await tryShowPetWindow()
-        startUpdateMonitor()
-      }
-    }, 3000)
-  }
+  await startWebExperience()
 
   // 定期刷新托盘状态
   setInterval(async () => {

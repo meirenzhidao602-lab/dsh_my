@@ -1,7 +1,7 @@
 /** Repository preparation used by the desktop process before it starts DSH. */
 
 const { execFile, spawn } = require('child_process')
-const { readFile } = require('fs/promises')
+const { readFile, unlink } = require('fs/promises')
 const path = require('path')
 const { promisify } = require('util')
 
@@ -53,6 +53,65 @@ function buildMatchesHead(buildCommit, headCommit) {
 }
 
 /**
+ * Return false only when the operating system confirms that a PID is absent.
+ * @param {number} pid - process identifier recorded by the task-board lock.
+ * @returns {boolean} whether the PID may still identify a live process.
+ */
+function processIsAlive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error?.code !== 'ESRCH'
+  }
+}
+
+/**
+ * Remove one task-board lock only when its recorded owner PID is absent and
+ * the file has not changed since inspection.
+ * @param {object} options - lock path and injectable filesystem/process operations.
+ * @returns {Promise<{ removed: boolean, pid?: number }>} cleanup result.
+ */
+async function clearStaleTaskBoardLock({
+  lockPath,
+  read = readFile,
+  remove = unlink,
+  isAlive = processIsAlive,
+}) {
+  let inspected
+  try {
+    inspected = await read(lockPath, 'utf8')
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { removed: false }
+    throw error
+  }
+  let record
+  try {
+    record = JSON.parse(inspected)
+  } catch {
+    return { removed: false }
+  }
+  const pid = record?.pid
+  if (!Number.isSafeInteger(pid) || pid <= 0 || isAlive(pid)) return { removed: false }
+
+  let current
+  try {
+    current = await read(lockPath, 'utf8')
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { removed: false }
+    throw error
+  }
+  if (current !== inspected) return { removed: false }
+  try {
+    await remove(lockPath)
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { removed: false }
+    throw error
+  }
+  return { removed: true, pid }
+}
+
+/**
  * Install the locked dependency graph and rebuild after an update changed HEAD.
  * @param {object} options - preparation dependencies and repository settings.
  * @returns {Promise<{ rebuilt: boolean, headCommit: string }>} preparation result.
@@ -80,7 +139,9 @@ async function ensureRepositoryReady({
 
 module.exports = {
   buildMatchesHead,
+  clearStaleTaskBoardLock,
   ensureRepositoryReady,
+  processIsAlive,
   readBuildCommit,
   readHeadCommit,
   runCommand,

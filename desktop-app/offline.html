@@ -29,6 +29,7 @@
       }
       h1 { font-size: 20px; margin: 8px 0 12px; }
       p { color: #5f6b7a; line-height: 1.7; margin: 6px 0; }
+      #reason { margin-top: 14px; color: #b42318; overflow-wrap: anywhere; }
       code {
         background: #eef2f6;
         padding: 2px 8px;
@@ -51,10 +52,25 @@
   <body>
     <div class="card">
       <div class="whale">🐳</div>
-      <h1>正在连接 DeepSeek Harness 服务</h1>
-      <p>应用会自动在本机拉起服务（默认 <code>http://127.0.0.1:3080/</code>），就绪后自动进入界面。</p>
-      <p>如果长时间停留在此页，请检查本机 Node.js 是否可用，或点击下方按钮重试。</p>
-      <button onclick="location.reload()">重试连接</button>
+      <h1>DeepSeek Harness 服务未启动</h1>
+      <p>桌面应用正在连接 <code id="service-url"></code>，服务就绪后会自动进入界面。</p>
+      <p id="reason" hidden></p>
+      <p>点击重试会重新检查构建、清理已确认失效的任务看板锁，并再次启动服务。</p>
+      <button id="retry" type="button">重新启动服务</button>
     </div>
+    <script>
+      const params = new URLSearchParams(location.search)
+      document.querySelector('#service-url').textContent = params.get('url') || '本机服务'
+      const reason = params.get('reason')
+      if (reason) {
+        const node = document.querySelector('#reason')
+        node.textContent = reason
+        node.hidden = false
+      }
+      document.querySelector('#retry').addEventListener('click', (event) => {
+        event.currentTarget.disabled = true
+        window.deepseekApp?.retryServer()
+      })
+    </script>
   </body>
 </html>
