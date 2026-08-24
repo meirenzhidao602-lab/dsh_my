@@ -1,0 +1,154 @@
+.root {
+  display: grid;
+  gap: 16px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.header {
+  display: grid;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+  font: var(--dsw-font-l-20);
+}
+
+.intro,
+.muted {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.status {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.verdict {
+  font: var(--dsw-font-l-20);
+}
+
+.next,
+.summary,
+.safety {
+  margin: 0;
+}
+
+.next,
+.summary {
+  color: var(--dsw-alias-label-primary);
+}
+
+.safety {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.status[data-phase='blocked'],
+.status[data-phase='failed'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.status[data-phase='ready'],
+.status[data-phase='applied'] {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(130px, auto) minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: monospace;
+}
+
+.group {
+  display: grid;
+  gap: 8px;
+}
+
+.group h3 {
+  margin: 0;
+  font: var(--dsw-font-base-strong-16);
+}
+
+.technical {
+  padding: 12px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.technical > summary {
+  cursor: pointer;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.technicalBody {
+  display: grid;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.command {
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-markdown-code-block);
+  overflow: auto;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.button {
+  padding: 8px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-button-elevated-fill);
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.primary {
+  border-color: transparent;
+  color: var(--dsw-alias-label-inverse);
+  background: var(--dsw-alias-button-primary-fill);
+}
+
+.error {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+}

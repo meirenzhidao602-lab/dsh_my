@@ -1,0 +1,18 @@
+# Opt-in Web update guardian. The package is both the installable profile
+# bundle and the dual-face Host/browser plugin, so a profile can resolve its
+# browser declaration from the same direct dependency.
+- insert:
+    - id: update-guardian
+      name: '@deepseek-ai/dsh-update-guardian'
+      config:
+        remote: origin
+        branch: master
+        profileDir: !!js dshHomePath('profiles', 'web')
+        validationCommands:
+          - [pnpm, install, --frozen-lockfile]
+          - [pnpm, run, build]
+        backupBranchPrefix: update-guardian/backup-
+        maxOutputBytes: 8388608
+        graceMs: 5000
+        timeoutMs: 1800000
+        requestMaxBytes: 16384

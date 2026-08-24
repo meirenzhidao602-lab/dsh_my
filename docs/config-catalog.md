@@ -3007,6 +3007,40 @@ export interface Config {
 
 Source: [`packages/typert/loader/src/index.ts:47`](../packages/typert/loader/src/index.ts)
 
+<a id="deepseek-aidsh-update-guardian"></a>
+
+## `@deepseek-ai/dsh-update-guardian`
+
+Requires: `webServer` · `subprocess`
+
+```ts config-catalog
+/** User-configurable update policy. */
+export interface Config {
+  /** Git repository to audit; defaults explicitly to the launch working directory. */
+  repository?: string
+  /** Remote name fetched by each scan. */
+  remote?: string
+  /** Remote branch compared with HEAD. */
+  branch?: string
+  /** Installed DSH profile whose packages are checked against the candidate version. */
+  profileDir?: string
+  /** Literal argv commands run in order inside the isolated candidate worktree. */
+  validationCommands?: string[][]
+  /** Prefix for the recovery branch created immediately before a merge. */
+  backupBranchPrefix?: string
+  /** Per-command stdout and stderr retention cap. */
+  maxOutputBytes?: number
+  /** Grace period for subprocess-tree termination. */
+  graceMs?: number
+  /** Maximum duration of one subprocess command. */
+  timeoutMs?: number
+  /** Maximum JSON request body size. */
+  requestMaxBytes?: number
+}
+```
+
+Source: [`packages/extensions/update-guardian/src/index.ts:22`](../packages/extensions/update-guardian/src/index.ts)
+
 <a id="deepseek-aidsh-user-approval"></a>
 
 ## `@deepseek-ai/dsh-user-approval`
