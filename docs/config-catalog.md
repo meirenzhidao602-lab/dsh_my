@@ -3036,6 +3036,12 @@ export interface Config {
   timeoutMs?: number
   /** Maximum JSON request body size. */
   requestMaxBytes?: number
+  /** Run scan, isolated validation, and exact-SHA application without button clicks when every gate passes. */
+  automatic?: boolean
+  /** Delay before the first automatic transaction after Host startup. */
+  automaticStartupDelayMs?: number
+  /** Interval between later automatic transactions. */
+  automaticIntervalMs?: number
 }
 ```
 

@@ -2,17 +2,18 @@
  * DeepSeek Harness 桌面封装入口（独立应用版）
  *
  * 行为：
- * 1. 启动时检测本机 DeepSeek Harness Web 服务（默认 http://127.0.0.1:3080/）；
+ * 1. 启动时先核对当前 Git 提交的构建记录，再检测本机 DeepSeek Harness Web 服务；
  *    未运行则自动拉起仓库内的 `dsh web` 子进程，就绪后加载界面，无需手动开网页。
  * 2. 常驻 Windows 系统托盘：托盘图标 + 提示文字，右键菜单可打开主界面或退出；
  *    提示文字实时显示服务在线/离线状态，后台任务在窗口关闭后继续运行。
- * 3. 点击窗口关闭按钮时最小化到托盘；从托盘菜单“退出”才真正结束应用，
+ * 3. 安全更新应用完成后，只重启本应用拥有的 Web 子进程；点击窗口关闭按钮时最小化到托盘；从托盘菜单“退出”才真正结束应用，
  *    并且只结束由本应用拉起的服务，外部已存在的服务不受影响。
  */
 const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, screen } = require('electron')
 const path = require('path')
 const http = require('http')
 const { spawn } = require('child_process')
+const { ensureRepositoryReady } = require('./update-bootstrap')
 
 // 首次启动时自动生成鲸鱼卡通图标
 const { ensureIcon } = require('./generate-icon')
@@ -23,8 +24,10 @@ app.setAppUserModelId('com.deepseek.harness')
 
 // 默认指向本机 DeepSeek Harness 服务
 const APP_URL = process.env.DEEPSEEK_APP_URL || 'http://127.0.0.1:3080/'
+const APP_TARGET = new URL(APP_URL)
 const ICON_PATH = path.join(__dirname, 'icon.png')
 const OFFLINE_PATH = path.join(__dirname, 'offline.html')
+const BOOTSTRAP_PATH = path.join(__dirname, 'bootstrap.html')
 const PET_PRELOAD_PATH = path.join(__dirname, 'pet-preload.js')
 
 // 初始窗口背景（页面渲染前兜底；页面加载后由前端插件按当前皮肤推色覆盖）
@@ -39,7 +42,14 @@ const IS_DARWIN = process.platform === 'darwin'
 // Web 服务子进程启动参数（与手动 `dsh web` 一致）
 const REPO_DIR = path.resolve(__dirname, '..')
 const NODE_BIN = process.env.DSH_NODE_BIN || 'node'
-const WEB_ARGS = ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'web']
+const WEB_ARGS = [
+  '--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'web',
+  '--host', APP_TARGET.hostname,
+  '--port', APP_TARGET.port || '80',
+  '--no-open',
+]
+const UPDATE_POLL_MS = Number(process.env.DEEPSEEK_UPDATE_POLL_MS || 10_000)
+const SERVER_STOP_TIMEOUT_MS = Number(process.env.DEEPSEEK_SERVER_STOP_TIMEOUT_MS || 10_000)
 
 let mainWindow = null
 let petWindow = null
@@ -47,6 +57,9 @@ let tray = null
 let serverChild = null
 let quitting = false
 let serverOnline = false
+let updatePoll = null
+let restartingForUpdate = false
+let updateCheckRunning = false
 
 /** 判断本机服务是否活着 */
 function isServerAlive(url, timeout = 1500) {
@@ -86,17 +99,18 @@ function sleep(ms) {
 function spawnServer() {
   if (serverChild) return
   try {
-    serverChild = spawn(NODE_BIN, WEB_ARGS, {
+    const child = spawn(NODE_BIN, WEB_ARGS, {
       cwd: REPO_DIR,
       windowsHide: true,
       stdio: 'ignore',
       env: { ...process.env },
     })
-    serverChild.on('error', () => {
-      serverChild = null
+    serverChild = child
+    child.on('error', () => {
+      if (serverChild === child) serverChild = null
     })
-    serverChild.on('exit', () => {
-      serverChild = null
+    child.on('exit', () => {
+      if (serverChild === child) serverChild = null
     })
   } catch {
     serverChild = null
@@ -122,15 +136,86 @@ async function ensureServer(timeoutMs) {
 }
 
 /** 只结束由本应用拉起的服务子进程 */
-function stopServerIfOwned() {
-  if (serverChild) {
-    try {
-      serverChild.kill()
-    } catch {
-      // 子进程已退出
-    }
-    serverChild = null
+async function stopServerIfOwned() {
+  const child = serverChild
+  if (!child) return
+  serverChild = null
+  if (child.exitCode !== null || child.signalCode !== null) return
+  const exited = new Promise((resolve) => child.once('exit', resolve))
+  try {
+    child.kill()
+  } catch {
+    return
   }
+  const timeout = Symbol('timeout')
+  const result = await Promise.race([exited, sleep(SERVER_STOP_TIMEOUT_MS).then(() => timeout)])
+  if (result !== timeout || child.exitCode !== null || child.signalCode !== null) return
+  try {
+    child.kill('SIGKILL')
+  } catch {
+    return
+  }
+  await Promise.race([exited, sleep(SERVER_STOP_TIMEOUT_MS)])
+}
+
+/** Read the update controller without mutating repository or application state. */
+function readUpdateStatus(timeout = 1500) {
+  return new Promise((resolve) => {
+    const target = new URL('/update-guardian/status', APP_URL)
+    const req = http.get({
+      hostname: target.hostname,
+      port: target.port || 80,
+      path: target.pathname,
+      timeout,
+    }, (response) => {
+      const chunks = []
+      response.on('data', chunk => chunks.push(chunk))
+      response.on('end', () => {
+        if (response.statusCode !== 200) {
+          resolve(undefined)
+          return
+        }
+        try {
+          resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+        } catch {
+          resolve(undefined)
+        }
+      })
+    })
+    req.on('timeout', () => {
+      req.destroy()
+      resolve(undefined)
+    })
+    req.on('error', () => resolve(undefined))
+  })
+}
+
+/** Restart only after this desktop process owns and fully stops the Web service. */
+async function restartAfterAppliedUpdate() {
+  if (restartingForUpdate || !serverChild) return
+  restartingForUpdate = true
+  if (updatePoll) clearInterval(updatePoll)
+  if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadFile(BOOTSTRAP_PATH)
+  if (petWindow && !petWindow.isDestroyed()) petWindow.destroy()
+  await stopServerIfOwned()
+  app.relaunch()
+  app.exit(0)
+}
+
+/** Poll for the terminal applied state produced by the safety-gated updater. */
+function startUpdateMonitor() {
+  if (updatePoll || !Number.isFinite(UPDATE_POLL_MS) || UPDATE_POLL_MS < 1000) return
+  updatePoll = setInterval(() => {
+    if (quitting || restartingForUpdate || updateCheckRunning || !serverChild) return
+    updateCheckRunning = true
+    readUpdateStatus().then(async (status) => {
+      if (status?.phase === 'applied' && status.restartRequired === true) {
+        await restartAfterAppliedUpdate()
+      }
+    }).catch(() => undefined).finally(() => {
+      updateCheckRunning = false
+    })
+  }, UPDATE_POLL_MS)
 }
 
 function showMainWindow() {
@@ -257,9 +342,10 @@ function createTray() {
   updateTrayStatus()
 }
 
-function quitApp() {
+async function quitApp() {
   quitting = true
-  stopServerIfOwned()
+  if (updatePoll) clearInterval(updatePoll)
+  await stopServerIfOwned()
   app.quit()
 }
 
@@ -410,11 +496,20 @@ ipcMain.on('dsh:pet-open-main', (event) => {
 async function init() {
   mainWindow = createWindow()
   createTray()
+  await mainWindow.loadFile(BOOTSTRAP_PATH)
+
+  try {
+    await ensureRepositoryReady({ repository: REPO_DIR, env: process.env })
+  } catch {
+    await mainWindow.loadFile(OFFLINE_PATH)
+    return
+  }
 
   const ok = await ensureServer(90_000)
   if (ok) {
     await mainWindow.loadURL(APP_URL)
     await tryShowPetWindow()
+    startUpdateMonitor()
   } else {
     await mainWindow.loadFile(OFFLINE_PATH)
     // 服务一直没起来时，定期探测，一旦恢复自动切回界面
@@ -431,6 +526,7 @@ async function init() {
           await mainWindow.loadURL(APP_URL)
         }
         await tryShowPetWindow()
+        startUpdateMonitor()
       }
     }, 3000)
   }
@@ -465,10 +561,11 @@ if (!app.requestSingleInstanceLock()) {
 
 app.on('before-quit', () => {
   quitting = true
+  if (updatePoll) clearInterval(updatePoll)
   screen.removeListener('display-added', syncPetWindowBounds)
   screen.removeListener('display-removed', syncPetWindowBounds)
   screen.removeListener('display-metrics-changed', syncPetWindowBounds)
-  stopServerIfOwned()
+  void stopServerIfOwned()
 })
 
 // 托盘常驻：窗口全部关闭也不退出

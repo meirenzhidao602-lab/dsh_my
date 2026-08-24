@@ -5,6 +5,7 @@
   "main": "main.js",
   "scripts": {
     "start": "node generate-icon.js && electron .",
+    "test": "node --test update-bootstrap.test.js",
     "icon": "node generate-icon.js",
     "pack": "npm run icon && electron-builder --dir",
     "dist": "npm run icon && electron-builder"
@@ -20,12 +21,14 @@
     "productName": "DeepSeek Harness",
     "files": [
       "main.js",
+      "update-bootstrap.js",
       "preload.js",
       "pet-preload.js",
       "generate-icon.js",
       "assets/**/*",
       "icon.png",
-      "offline.html"
+      "offline.html",
+      "bootstrap.html"
     ],
     "win": {
       "target": "nsis",

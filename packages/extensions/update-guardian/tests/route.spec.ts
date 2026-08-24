@@ -3,6 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import { apply } from '../src/index.ts'
+import { UpdateGuardian } from '../src/guardian.ts'
 
 function mountedRoute(): WebRoute {
   let route: WebRoute | undefined
@@ -66,5 +67,47 @@ describe('update guardian route fence', () => {
     const lan = response()
     await route.handler(request({ socket: { remoteAddress: '192.168.1.5' } as IncomingMessage['socket'] }), lan.value)
     expect(lan.status).toHaveBeenCalledWith(403, expect.any(Object))
+  })
+
+  it('owns the configured automatic schedule for exactly its effect lifetime', async () => {
+    vi.useFakeTimers()
+    const automatic = vi.spyOn(UpdateGuardian.prototype, 'updateIfSafe').mockResolvedValue({
+      phase: 'ready',
+      validation: [],
+      restartRequired: false,
+    })
+    const dispose = vi.spyOn(UpdateGuardian.prototype, 'dispose').mockResolvedValue()
+    let cleanup: (() => Promise<void>) | undefined
+    const ctx = {
+      webServer: { register: () => () => {} },
+      effect: (setup: () => unknown) => { cleanup = setup() as () => Promise<void> },
+    } as unknown as Context
+
+    try {
+      apply(ctx, {
+        repository: 'C:\\repo',
+        remote: 'origin',
+        branch: 'master',
+        validationCommands: [['pnpm', 'run', 'build']],
+        backupBranchPrefix: 'guardian/backup-',
+        maxOutputBytes: 4096,
+        graceMs: 100,
+        timeoutMs: 10_000,
+        requestMaxBytes: 1024,
+        automatic: true,
+        automaticStartupDelayMs: 5,
+        automaticIntervalMs: 20,
+      })
+      await vi.advanceTimersByTimeAsync(25)
+      expect(automatic).toHaveBeenCalledTimes(2)
+
+      await cleanup?.()
+      await vi.advanceTimersByTimeAsync(100)
+      expect(automatic).toHaveBeenCalledTimes(2)
+      expect(dispose).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
   })
 })

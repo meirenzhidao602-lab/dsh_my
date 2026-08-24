@@ -16,3 +16,6 @@
         graceMs: 5000
         timeoutMs: 1800000
         requestMaxBytes: 16384
+        automatic: true
+        automaticStartupDelayMs: 30000
+        automaticIntervalMs: 21600000

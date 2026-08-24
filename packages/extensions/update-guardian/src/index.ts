@@ -40,6 +40,12 @@ export interface Config {
   timeoutMs?: number
   /** Maximum JSON request body size. */
   requestMaxBytes?: number
+  /** Run scan, isolated validation, and exact-SHA application without button clicks when every gate passes. */
+  automatic?: boolean
+  /** Delay before the first automatic transaction after Host startup. */
+  automaticStartupDelayMs?: number
+  /** Interval between later automatic transactions. */
+  automaticIntervalMs?: number
 }
 
 /** Schemastery config validator. */
@@ -57,13 +63,21 @@ export const Config: z<Config> = z.object({
   graceMs: z.natural().min(1).default(5_000),
   timeoutMs: z.natural().min(1).default(30 * 60_000),
   requestMaxBytes: z.natural().min(2).default(16 * 1024),
+  automatic: z.boolean().default(false),
+  automaticStartupDelayMs: z.natural().min(1).default(30_000),
+  automaticIntervalMs: z.natural().min(60_000).default(6 * 60 * 60_000),
 })
 
 interface ApplyBody {
   planId: UpdatePlanId
 }
 
-function resolveConfig(config: Config): GuardianConfig & { requestMaxBytes: number } {
+function resolveConfig(config: Config): GuardianConfig & {
+  requestMaxBytes: number
+  automatic: boolean
+  automaticStartupDelayMs: number
+  automaticIntervalMs: number
+} {
   return {
     repository: config.repository ?? process.cwd(),
     remote: config.remote as string,
@@ -75,6 +89,9 @@ function resolveConfig(config: Config): GuardianConfig & { requestMaxBytes: numb
     graceMs: config.graceMs as number,
     timeoutMs: config.timeoutMs as number,
     requestMaxBytes: config.requestMaxBytes as number,
+    automatic: config.automatic ?? false,
+    automaticStartupDelayMs: config.automaticStartupDelayMs ?? 30_000,
+    automaticIntervalMs: config.automaticIntervalMs ?? 6 * 60 * 60_000,
   }
 }
 
@@ -133,6 +150,20 @@ export function apply(ctx: Context, config: Config): void {
   const guardian = new UpdateGuardian(ctx, resolved)
 
   ctx.effect(() => {
+    let disposed = false
+    let automaticRun: Promise<unknown> | undefined
+    const runAutomatic = (): void => {
+      if (disposed || automaticRun !== undefined) return
+      automaticRun = guardian.updateIfSafe().catch(() => undefined).finally(() => {
+        automaticRun = undefined
+      })
+    }
+    const startupTimer = resolved.automatic
+      ? setTimeout(runAutomatic, resolved.automaticStartupDelayMs)
+      : undefined
+    const intervalTimer = resolved.automatic
+      ? setInterval(runAutomatic, resolved.automaticIntervalMs)
+      : undefined
     const unregister = ctx.webServer.register({
       kind: 'prefix',
       path: '/update-guardian',
@@ -174,8 +205,12 @@ export function apply(ctx: Context, config: Config): void {
       },
     })
     return async () => {
+      disposed = true
+      if (startupTimer !== undefined) clearTimeout(startupTimer)
+      if (intervalTimer !== undefined) clearInterval(intervalTimer)
       unregister()
       await guardian.dispose()
+      await automaticRun?.catch(() => undefined)
     }
   }, 'update-guardian: loopback controller')
 }

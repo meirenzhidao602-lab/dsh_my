@@ -4,6 +4,8 @@ English | [中文](README.zh.md)
 
 This project wraps the DeepSeek Harness Web application as a desktop app while preserving the Web interface and features.
 
+Before starting the Web service, the wrapper compares Git `HEAD` with `.dsh-build/client-build-environment.json`. A changed checkout is prepared with `pnpm install --frozen-lockfile` and `pnpm run build`; the service starts only when the resulting build record identifies that checkout. When the update guardian reports an applied update, the wrapper stops only the service process it owns, relaunches, and passes through the same build gate. A Web service started outside this wrapper is never restarted automatically.
+
 On Windows, the wrapper renders `dsh-pet` in a separate transparent always-on-top window. The pet can be dragged across the complete virtual desktop, including over other applications. Transparent pixels pass mouse input through; only the sprite, bubbles, hover panel, and summon button receive input. The pet remains active when the main window hides to the system tray and closes with the application.
 
 - Project: `E:\deepseek_harness\desktop-app`
@@ -19,6 +21,13 @@ npm start
 ```
 
 You can also double-click `启动DeepSeekApp.bat`.
+
+Deployment overrides:
+
+- `DEEPSEEK_APP_URL` selects the local URL and the host/port passed to `dsh web`.
+- `DSH_HOME` selects the profile and settings directory.
+- `DSH_NODE_BIN` and `DSH_PNPM_BIN` select the Node.js and pnpm executables.
+- `DEEPSEEK_UPDATE_POLL_MS` and `DEEPSEEK_SERVER_STOP_TIMEOUT_MS` tune update observation and owned-process shutdown.
 
 ## Package an executable
 

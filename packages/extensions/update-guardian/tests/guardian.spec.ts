@@ -109,6 +109,56 @@ describe('UpdateGuardian', () => {
     expect(rows).toHaveLength(0)
   })
 
+  it('automatically applies only the same conflict-free transaction the manual path accepts', async () => {
+    const rows = [
+      ...cleanScanRows(),
+      { argv: ['git', 'worktree', 'add', '--detach', expect.any(String) as unknown as string, LOCAL] },
+      { argv: ['git', '-c', 'user.name=DSH Update Guardian', '-c', 'user.email=update-guardian@localhost', 'merge', '--no-commit', '--no-ff', UPSTREAM] },
+      { argv: ['pnpm', 'run', 'build'], output: 'built\n' },
+      { argv: ['git', 'worktree', 'remove', '--force', expect.any(String) as unknown as string] },
+      { argv: ['git', 'rev-parse', 'HEAD'], output: `${LOCAL}\n` },
+      { argv: ['git', 'rev-parse', 'refs/remotes/origin/master'], output: `${UPSTREAM}\n` },
+      { argv: ['git', 'status', '--porcelain=v1', '--untracked-files=all'] },
+      { argv: ['git', 'branch', expect.stringMatching(/^guardian\/backup-/u) as unknown as string, LOCAL] },
+      { argv: ['git', '-c', 'user.name=DSH Update Guardian', '-c', 'user.email=update-guardian@localhost', 'merge', '--no-ff', '--no-edit', UPSTREAM] },
+    ]
+    const { ctx } = scriptedContext(rows)
+    const guardian = new UpdateGuardian(ctx, config())
+
+    const status = await guardian.updateIfSafe()
+
+    expect(status.phase).toBe('applied')
+    expect(status.restartRequired).toBe(true)
+    expect(status.validation[0]?.output).toContain('built')
+    expect(rows).toHaveLength(0)
+  })
+
+  it('stops automatic updates at the ordinary blocked verdict', async () => {
+    const rows = cleanScanRows()
+    rows[4] = { ...rows[4]!, output: ' M packages/local.ts\n' }
+    const { ctx } = scriptedContext(rows)
+    const guardian = new UpdateGuardian(ctx, config())
+
+    const status = await guardian.updateIfSafe()
+
+    expect(status.phase).toBe('blocked')
+    expect(status.audit?.dirtyPaths).toEqual(['packages/local.ts'])
+    expect(rows).toHaveLength(0)
+  })
+
+  it('does not reapply an upstream commit already contained by local work', async () => {
+    const rows = cleanScanRows()
+    rows[3] = { ...rows[3]!, output: '3\t0\n' }
+    const { ctx } = scriptedContext(rows)
+    const guardian = new UpdateGuardian(ctx, config())
+
+    const status = await guardian.updateIfSafe()
+
+    expect(status.phase).toBe('ready')
+    expect(status.message).toContain('already includes')
+    expect(rows).toHaveLength(0)
+  })
+
   it('rejects approval after repository movement', async () => {
     const rows = [
       ...cleanScanRows(),

@@ -42,6 +42,7 @@ export class UpdateGuardian {
   private readonly runner: CommandRunner
   private operation: { controller: AbortController; done: Promise<unknown> } | undefined
   private statusValue: GuardianStatus = { phase: 'idle', validation: [], restartRequired: false }
+  private disposed = false
 
   constructor(
     ctx: Context,
@@ -56,6 +57,19 @@ export class UpdateGuardian {
    */
   status(): GuardianStatus {
     return structuredClone(this.statusValue)
+  }
+
+  /**
+   * Run the complete unattended path while preserving every ordinary safety gate.
+   * A blocked, failed, or already-current scan returns without validation or mutation.
+   * @returns the last state reached by the automatic transaction.
+   */
+  async updateIfSafe(): Promise<GuardianStatus> {
+    let status = await this.scan()
+    if (status.phase !== 'review-required') return status
+    status = await this.prepare()
+    if (status.phase !== 'ready' || status.planId === undefined) return status
+    return await this.apply(status.planId)
   }
 
   /**
@@ -98,11 +112,12 @@ export class UpdateGuardian {
         scannedAt: new Date().toISOString(),
       }
       const blocked = dirty.length > 0 || conflictPaths.length > 0 || profilePeerIssues.length > 0
+      const alreadyIncludesUpstream = audit.behind === 0
       const message = blocked
         ? 'The candidate requires human review before validation.'
-        : upstreamSha === localSha ? 'The repository is already at the fetched upstream commit.' : undefined
+        : alreadyIncludesUpstream ? 'The repository already includes the fetched upstream commit.' : undefined
       this.statusValue = {
-        phase: blocked ? 'blocked' : upstreamSha === localSha ? 'ready' : 'review-required',
+        phase: blocked ? 'blocked' : alreadyIncludesUpstream ? 'ready' : 'review-required',
         audit,
         validation: [],
         restartRequired: false,
@@ -192,6 +207,7 @@ export class UpdateGuardian {
 
   /** Abort one live operation and wait for its subprocess tree to settle. */
   async dispose(): Promise<void> {
+    this.disposed = true
     const operation = this.operation
     if (operation === undefined) return
     operation.controller.abort(new Error('update-guardian disposed'))
@@ -210,6 +226,7 @@ export class UpdateGuardian {
   }
 
   private exclusive(phase: GuardianStatus['phase'], task: (signal: AbortSignal) => Promise<GuardianStatus>): Promise<GuardianStatus> {
+    if (this.disposed) return Promise.reject(new Error('update-guardian: controller is disposed'))
     if (this.operation !== undefined) return Promise.reject(new Error('update-guardian: another operation is active'))
     const controller = new AbortController()
     const { message: _message, ...previous } = this.statusValue

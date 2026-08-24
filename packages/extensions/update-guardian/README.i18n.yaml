@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/extensions/update-guardian/README.md
-README.md: 10b8599345f6b22a98e57e3dba0ab52a553eaa78
-README.zh.md: f2a0abb228e0b2d83131cfd98acdddd3ddcb8599
+README.md: 1858469cd5cf0764b38f51609f736cb8f7d8c9d1
+README.zh.md: a54b02caa864cdd7d90ab924e28a95f394486d27

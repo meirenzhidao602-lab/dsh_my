@@ -1,0 +1,87 @@
+/** Repository preparation used by the desktop process before it starts DSH. */
+
+const { execFile, spawn } = require('child_process')
+const { readFile } = require('fs/promises')
+const path = require('path')
+const { promisify } = require('util')
+
+const execFileAsync = promisify(execFile)
+const BUILD_RECORD = path.join('.dsh-build', 'client-build-environment.json')
+
+/** Return the repository commit that the current checkout names. */
+async function readHeadCommit(repository) {
+  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], {
+    cwd: repository,
+    windowsHide: true,
+  })
+  return stdout.trim()
+}
+
+/** Return the commit recorded by the most recent complete client build. */
+async function readBuildCommit(repository) {
+  try {
+    const contents = await readFile(path.join(repository, BUILD_RECORD), 'utf8')
+    const record = JSON.parse(contents)
+    const commit = record?.environment?.DSH_CLIENT_COMMIT_HASH
+    return typeof commit === 'string' && commit.length > 0 ? commit : undefined
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error instanceof SyntaxError) return undefined
+    throw error
+  }
+}
+
+/** Run one repository preparation command and reject on every non-zero exit. */
+function runCommand(command, args, repository, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: repository,
+      env,
+      windowsHide: true,
+      stdio: 'ignore',
+    })
+    child.once('error', reject)
+    child.once('exit', (code, signal) => {
+      if (code === 0) resolve()
+      else reject(new Error(`${command} ${args.join(' ')} exited with ${code ?? signal ?? 'unknown status'}`))
+    })
+  })
+}
+
+/** Determine whether one abbreviated build commit identifies the checkout. */
+function buildMatchesHead(buildCommit, headCommit) {
+  return buildCommit !== undefined && headCommit.startsWith(buildCommit)
+}
+
+/**
+ * Install the locked dependency graph and rebuild after an update changed HEAD.
+ * @param {object} options - preparation dependencies and repository settings.
+ * @returns {Promise<{ rebuilt: boolean, headCommit: string }>} preparation result.
+ */
+async function ensureRepositoryReady({
+  repository,
+  env = process.env,
+  readHead = readHeadCommit,
+  readBuild = readBuildCommit,
+  run = runCommand,
+  pnpm = process.env.DSH_PNPM_BIN || (process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'),
+}) {
+  const headCommit = await readHead(repository)
+  if (buildMatchesHead(await readBuild(repository), headCommit)) {
+    return { rebuilt: false, headCommit }
+  }
+
+  await run(pnpm, ['install', '--frozen-lockfile'], repository, env)
+  await run(pnpm, ['run', 'build'], repository, env)
+  if (!buildMatchesHead(await readBuild(repository), headCommit)) {
+    throw new Error('The build completed without recording the checked-out commit.')
+  }
+  return { rebuilt: true, headCommit }
+}
+
+module.exports = {
+  buildMatchesHead,
+  ensureRepositoryReady,
+  readBuildCommit,
+  readHeadCommit,
+  runCommand,
+}

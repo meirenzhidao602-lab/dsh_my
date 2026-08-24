@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-22-update-guardian.md
-2026-08-22-update-guardian.md: e993e4d1254018f7d5c0b82e7b48b8660515968f
-2026-08-22-update-guardian.zh.md: 7ae78ab7e7922f438c29d7522653e2cfd7062c8a
+2026-08-22-update-guardian.md: 82a34b17a7ee78510e54b8f163fed907db287062
+2026-08-22-update-guardian.zh.md: e57a61374ba7d41ebd57e79c6f66a6bf5dd63b69

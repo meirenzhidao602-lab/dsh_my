@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-update-guardian",
-  "description": "Human-gated DSH source updater with Git conflict audit, isolated validation, profile peer checks, and a Web settings surface",
+  "description": "Safety-gated DSH source updater with Git conflict audit, isolated validation, optional automatic application, and a Web settings surface",
   "version": "0.1.1-rc.2",
   "publishConfig": {
     "access": "public"
