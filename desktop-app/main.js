@@ -16,6 +16,7 @@ const os = require('os')
 const { createWriteStream } = require('fs')
 const { spawn } = require('child_process')
 const { clearStaleTaskBoardLock, ensureRepositoryReady } = require('./update-bootstrap')
+const { mainWindowChrome } = require('./window-chrome')
 
 // 首次启动时自动生成鲸鱼卡通图标
 const { ensureIcon } = require('./generate-icon')
@@ -31,16 +32,10 @@ const ICON_PATH = path.join(__dirname, 'icon.png')
 const OFFLINE_PATH = path.join(__dirname, 'offline.html')
 const BOOTSTRAP_PATH = path.join(__dirname, 'bootstrap.html')
 const PET_PRELOAD_PATH = path.join(__dirname, 'pet-preload.js')
+const PET_WINDOW_TITLE = 'DeepSeek Harness Pet Overlay'
 
 // 初始窗口背景（页面渲染前兜底；页面加载后由前端插件按当前皮肤推色覆盖）
 const INITIAL_BACKGROUND = '#151517'
-// 非 Windows 平台保留原生三键 overlay 的初始 token（Windows 改用自绘三键）
-const TITLEBAR_LIGHT = { color: '#ffffff', symbolColor: '#0f1115' }
-const TITLEBAR_DARK = { color: '#151517', symbolColor: '#f9fafb' }
-
-const IS_WIN32 = process.platform === 'win32'
-const IS_DARWIN = process.platform === 'darwin'
-
 // Web 服务子进程启动参数（与手动 `dsh web` 一致）
 const REPO_DIR = path.resolve(__dirname, '..')
 const DSH_HOME = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
@@ -296,6 +291,7 @@ function createPetWindow() {
   const bounds = virtualDesktopBounds()
   const win = new BrowserWindow({
     ...bounds,
+    title: PET_WINDOW_TITLE,
     show: false,
     frame: false,
     transparent: true,
@@ -329,6 +325,7 @@ function createPetWindow() {
   win.webContents.on('did-start-loading', () => {
     if (!win.isDestroyed()) win.setIgnoreMouseEvents(true, { forward: true })
   })
+  win.on('page-title-updated', (event) => event.preventDefault())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, url) => {
     const target = new URL(url)
@@ -411,17 +408,9 @@ function createWindow() {
     },
   }
 
-  if (IS_WIN32) {
-    // Windows：完全自绘顶栏 + 三键，去掉原生标题栏和边框，页面通过
-    // -webkit-app-region 控制拖动区，自绘按钮通过 IPC 操作窗口。
-    Object.assign(windowOptions, { frame: false })
-  } else if (IS_DARWIN) {
-    // macOS：隐藏标题栏文字，保留左上角红绿灯。
-    Object.assign(windowOptions, { titleBarStyle: 'hidden' })
-  } else {
-    // Linux 等其他平台：保留原生三键 overlay。
-    Object.assign(windowOptions, { titleBarStyle: 'hidden', titleBarOverlay: TITLEBAR_LIGHT })
-  }
+  // Windows keeps its native movable frame; other platforms retain their
+  // native hidden-titlebar treatment.
+  Object.assign(windowOptions, mainWindowChrome(process.platform))
 
   const win = new BrowserWindow(windowOptions)
 
@@ -458,14 +447,6 @@ function createWindow() {
     if (title) win.setTitle(`${title} — DeepSeek Harness`)
   })
 
-  // 窗口最大化/还原状态同步给前端，用于切换 最大化/还原 图标。
-  function emitWindowState() {
-    if (!win || win.isDestroyed()) return
-    win.webContents.send('dsh:window-state', { maximized: win.isMaximized() })
-  }
-  win.on('maximize', emitWindowState)
-  win.on('unmaximize', emitWindowState)
-
   return win
 }
 
@@ -501,26 +482,6 @@ ipcMain.on('dsh:set-background', (_event, color) => {
   const win = windowFromEvent(_event)
   if (!win || win.isDestroyed()) return
   win.setBackgroundColor(electronColor)
-})
-
-/** 自绘窗口控制：最小化 */
-ipcMain.on('dsh:window-minimize', (event) => {
-  const win = windowFromEvent(event)
-  if (win && !win.isDestroyed()) win.minimize()
-})
-
-/** 自绘窗口控制：最大化/还原切换 */
-ipcMain.on('dsh:window-maximize', (event) => {
-  const win = windowFromEvent(event)
-  if (!win || win.isDestroyed()) return
-  if (win.isMaximized()) win.unmaximize()
-  else win.maximize()
-})
-
-/** 自绘窗口控制：关闭（走既有 close 逻辑 → 隐藏到托盘） */
-ipcMain.on('dsh:window-close', (event) => {
-  const win = windowFromEvent(event)
-  if (win && !win.isDestroyed()) win.close()
 })
 
 /** Toggle hit testing for the transparent desktop-pet overlay. */

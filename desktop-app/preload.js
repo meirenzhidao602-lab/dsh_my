@@ -58,32 +58,13 @@ contextBridge.exposeInMainWorld('deepseekApp', {
   retryServer() {
     ipcRenderer.send('dsh:retry-server')
   },
-  /** 页面插件把顶栏 overlay 颜色推给主进程（跟随主题）。 */
+  /** 页面插件把非 Windows 顶栏 overlay 颜色推给主进程（跟随主题）。 */
   setOverlayColor(color, symbolColor) {
     ipcRenderer.send('dsh:set-overlay', { color, symbolColor })
   },
-  /** 页面插件把 CSS 背景色推给主进程（Windows 无边框下防边缘闪白）。 */
+  /** 页面插件把 CSS 背景色推给主进程。 */
   setBackgroundColor(color) {
     ipcRenderer.send('dsh:set-background', color)
-  },
-  /** 自绘窗口控制（Windows 无边框模式）。 */
-  windowControls: {
-    minimize() {
-      ipcRenderer.send('dsh:window-minimize')
-    },
-    toggleMaximize() {
-      ipcRenderer.send('dsh:window-maximize')
-    },
-    close() {
-      ipcRenderer.send('dsh:window-close')
-    },
-    /** 订阅最大化状态变化，返回取消订阅函数。 */
-    onStateChange(callback) {
-      if (typeof callback !== 'function') return () => {}
-      const listener = (_event, state) => callback(state)
-      ipcRenderer.on('dsh:window-state', listener)
-      return () => ipcRenderer.removeListener('dsh:window-state', listener)
-    },
   },
 })
 

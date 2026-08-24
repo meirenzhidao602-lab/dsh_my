@@ -9,6 +9,16 @@ const {
   ensureRepositoryReady,
   processCanOwnTaskBoardLock,
 } = require('./update-bootstrap')
+const { mainWindowChrome } = require('./window-chrome')
+
+test('keeps the Windows main window on movable native chrome', () => {
+  assert.deepEqual(mainWindowChrome('win32'), { frame: true, movable: true })
+  assert.deepEqual(mainWindowChrome('darwin'), { titleBarStyle: 'hidden' })
+  assert.deepEqual(mainWindowChrome('linux'), {
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#ffffff', symbolColor: '#0f1115' },
+  })
+})
 
 test('accepts the abbreviated commit emitted by the build record', () => {
   assert.equal(buildMatchesHead('1234567', '1234567890abcdef'), true)

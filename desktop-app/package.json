@@ -22,6 +22,7 @@
     "files": [
       "main.js",
       "update-bootstrap.js",
+      "window-chrome.js",
       "preload.js",
       "pet-preload.js",
       "generate-icon.js",
