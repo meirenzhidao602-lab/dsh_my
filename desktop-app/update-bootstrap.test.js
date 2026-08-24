@@ -3,7 +3,12 @@ const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const path = require('node:path')
 const test = require('node:test')
-const { buildMatchesHead, clearStaleTaskBoardLock, ensureRepositoryReady } = require('./update-bootstrap')
+const {
+  buildMatchesHead,
+  clearStaleTaskBoardLock,
+  ensureRepositoryReady,
+  processCanOwnTaskBoardLock,
+} = require('./update-bootstrap')
 
 test('accepts the abbreviated commit emitted by the build record', () => {
   assert.equal(buildMatchesHead('1234567', '1234567890abcdef'), true)
@@ -59,14 +64,14 @@ test('removes a task-board lock only after confirming its owner is absent', asyn
   const lockPath = path.join(directory, 'ledger-v2.lock')
   try {
     await writeFile(lockPath, JSON.stringify({ pid: 22444, token: 'stale' }))
-    assert.deepEqual(await clearStaleTaskBoardLock({ lockPath, isAlive: () => false }), {
+    assert.deepEqual(await clearStaleTaskBoardLock({ lockPath, canOwn: () => false }), {
       removed: true,
       pid: 22444,
     })
     await assert.rejects(readFile(lockPath), error => error?.code === 'ENOENT')
 
     await writeFile(lockPath, JSON.stringify({ pid: process.pid, token: 'live' }))
-    assert.deepEqual(await clearStaleTaskBoardLock({ lockPath, isAlive: () => true }), { removed: false })
+    assert.deepEqual(await clearStaleTaskBoardLock({ lockPath, canOwn: () => true }), { removed: false })
     assert.match(await readFile(lockPath, 'utf8'), /"live"/u)
   } finally {
     await rm(directory, { recursive: true, force: true })
@@ -84,7 +89,18 @@ test('preserves a stale task-board lock replaced during inspection', async () =>
     lockPath: 'ledger-v2.lock',
     read: async () => values.shift(),
     remove: async () => { removed = true },
-    isAlive: () => false,
+    canOwn: () => false,
   }), { removed: false })
   assert.equal(removed, false)
+})
+
+test('distinguishes a Windows PID reused by a non-Node application', async () => {
+  assert.equal(await processCanOwnTaskBoardLock(process.pid, {
+    platform: 'win32',
+    run: async () => ({ stdout: '"UGREEN NAS.exe","22444"\r\n' }),
+  }), false)
+  assert.equal(await processCanOwnTaskBoardLock(process.pid, {
+    platform: 'win32',
+    run: async () => ({ stdout: '"node.exe","22444"\r\n' }),
+  }), true)
 })

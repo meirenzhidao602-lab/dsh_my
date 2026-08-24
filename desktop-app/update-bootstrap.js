@@ -67,6 +67,31 @@ function processIsAlive(pid) {
 }
 
 /**
+ * Return whether a live PID can still identify the Node.js task-board owner.
+ * Windows image-name lookup distinguishes PID reuse by unrelated applications;
+ * lookup failures remain conservative and preserve the lock.
+ * @param {number} pid - process identifier recorded by the task-board lock.
+ * @param {object} options - injectable platform and command runner.
+ * @returns {Promise<boolean>} whether the recorded process can own the lock.
+ */
+async function processCanOwnTaskBoardLock(pid, {
+  platform = process.platform,
+  run = execFileAsync,
+} = {}) {
+  if (!processIsAlive(pid)) return false
+  if (platform !== 'win32') return true
+  try {
+    const { stdout } = await run('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], {
+      windowsHide: true,
+    })
+    const imageName = /^"([^"]+)"/u.exec(stdout.trim())?.[1]
+    return imageName?.toLowerCase() === 'node.exe'
+  } catch {
+    return true
+  }
+}
+
+/**
  * Remove one task-board lock only when its recorded owner PID is absent and
  * the file has not changed since inspection.
  * @param {object} options - lock path and injectable filesystem/process operations.
@@ -76,7 +101,7 @@ async function clearStaleTaskBoardLock({
   lockPath,
   read = readFile,
   remove = unlink,
-  isAlive = processIsAlive,
+  canOwn = processCanOwnTaskBoardLock,
 }) {
   let inspected
   try {
@@ -92,7 +117,7 @@ async function clearStaleTaskBoardLock({
     return { removed: false }
   }
   const pid = record?.pid
-  if (!Number.isSafeInteger(pid) || pid <= 0 || isAlive(pid)) return { removed: false }
+  if (!Number.isSafeInteger(pid) || pid <= 0 || await canOwn(pid)) return { removed: false }
 
   let current
   try {
@@ -141,6 +166,7 @@ module.exports = {
   buildMatchesHead,
   clearStaleTaskBoardLock,
   ensureRepositoryReady,
+  processCanOwnTaskBoardLock,
   processIsAlive,
   readBuildCommit,
   readHeadCommit,
