@@ -57,6 +57,7 @@ describe('WindowControls', () => {
     setShell({ platform: 'win32', windowControls: desktop.controls })
     const view = render(<WindowControls />)
 
+    expect(view.container.querySelector('[data-window-drag-region]')).toBeTruthy()
     fireEvent.click(view.getByRole('button', { name: '最小化' }))
     fireEvent.click(view.getByRole('button', { name: '最大化' }))
     fireEvent.click(view.getByRole('button', { name: '关闭' }))

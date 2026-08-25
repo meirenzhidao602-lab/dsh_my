@@ -11,8 +11,8 @@ const {
 } = require('./update-bootstrap')
 const { mainWindowChrome } = require('./window-chrome')
 
-test('keeps the Windows main window on movable native chrome', () => {
-  assert.deepEqual(mainWindowChrome('win32'), { frame: true, movable: true })
+test('keeps the Windows main window frameless and movable', () => {
+  assert.deepEqual(mainWindowChrome('win32'), { frame: false, movable: true })
   assert.deepEqual(mainWindowChrome('darwin'), { titleBarStyle: 'hidden' })
   assert.deepEqual(mainWindowChrome('linux'), {
     titleBarStyle: 'hidden',

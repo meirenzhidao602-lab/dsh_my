@@ -1,6 +1,7 @@
 # Agent Note: Native Windows titlebar for the desktop wrapper
 
 Status: implemented
+Archived: 2026-08-25
 
 English | [中文](2026-08-24-native-windows-titlebar.zh.md)
 

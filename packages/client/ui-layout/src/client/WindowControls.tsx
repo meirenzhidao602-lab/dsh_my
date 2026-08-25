@@ -79,6 +79,7 @@ export function WindowControls() {
 
   return (
     <div className={css.titlebar} data-maximized={maximized || undefined}>
+      <div className={css.dragRegion} data-window-drag-region aria-hidden="true" />
       <div className={css.controls}>
         <CaptionButton label="最小化" onClick={() => {
           controls.minimize()

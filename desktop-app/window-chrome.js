@@ -1,5 +1,5 @@
 /**
- * Platform-specific native window chrome for the desktop wrapper.
+ * Platform-specific window chrome for the desktop wrapper.
  * @module window-chrome
  */
 
@@ -11,7 +11,7 @@ const TITLEBAR_LIGHT = { color: '#ffffff', symbolColor: '#0f1115' }
  * @returns {object} BrowserWindow chrome options.
  */
 function mainWindowChrome(platform) {
-  if (platform === 'win32') return { frame: true, movable: true }
+  if (platform === 'win32') return { frame: false, movable: true }
   if (platform === 'darwin') return { titleBarStyle: 'hidden' }
   return { titleBarStyle: 'hidden', titleBarOverlay: TITLEBAR_LIGHT }
 }

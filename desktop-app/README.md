@@ -8,7 +8,7 @@ Before starting the Web service, the wrapper compares Git `HEAD` with `.dsh-buil
 
 An owned Web process that exits during startup makes the connection page fail promptly instead of waiting for the complete startup timeout. The page shows the configured endpoint and a concise failure, writes the complete subprocess output to `<DSH_HOME>/desktop-server.log`, and retries repository preparation and service startup when requested.
 
-The Windows main window uses the native movable frame, including drag-to-move, drag-to-restore from maximized state, edge snapping, and the standard caption controls. Closing the native frame still hides the application to the system tray.
+The Windows main window uses a theme-matched 40px self-drawn titlebar. Its full-width empty layer moves the frameless window, while the caption buttons remain clickable and the close action hides the application to the system tray.
 
 On Windows, the wrapper renders `dsh-pet` in a separate transparent always-on-top window. The pet can be dragged across the complete virtual desktop, including over other applications. Transparent pixels pass mouse input through; only the sprite, bubbles, hover panel, and summon button receive input. The pet remains active when the main window hides to the system tray and closes with the application.
 

@@ -408,8 +408,8 @@ function createWindow() {
     },
   }
 
-  // Windows keeps its native movable frame; other platforms retain their
-  // native hidden-titlebar treatment.
+  // Windows uses the theme-matched renderer titlebar; other platforms retain
+  // their native hidden-titlebar treatment.
   Object.assign(windowOptions, mainWindowChrome(process.platform))
 
   const win = new BrowserWindow(windowOptions)
@@ -447,6 +447,13 @@ function createWindow() {
     if (title) win.setTitle(`${title} — DeepSeek Harness`)
   })
 
+  function emitWindowState() {
+    if (win.isDestroyed()) return
+    win.webContents.send('dsh:window-state', { maximized: win.isMaximized() })
+  }
+  win.on('maximize', emitWindowState)
+  win.on('unmaximize', emitWindowState)
+
   return win
 }
 
@@ -482,6 +489,23 @@ ipcMain.on('dsh:set-background', (_event, color) => {
   const win = windowFromEvent(_event)
   if (!win || win.isDestroyed()) return
   win.setBackgroundColor(electronColor)
+})
+
+ipcMain.on('dsh:window-minimize', (event) => {
+  const win = windowFromEvent(event)
+  if (win && !win.isDestroyed()) win.minimize()
+})
+
+ipcMain.on('dsh:window-maximize', (event) => {
+  const win = windowFromEvent(event)
+  if (!win || win.isDestroyed()) return
+  if (win.isMaximized()) win.unmaximize()
+  else win.maximize()
+})
+
+ipcMain.on('dsh:window-close', (event) => {
+  const win = windowFromEvent(event)
+  if (win && !win.isDestroyed()) win.close()
 })
 
 /** Toggle hit testing for the transparent desktop-pet overlay. */

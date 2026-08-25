@@ -1,6 +1,7 @@
 # Agent Note: 桌面封装使用 Windows 原生标题栏
 
 Status: implemented
+Archived: 2026-08-25
 
 [English](2026-08-24-native-windows-titlebar.md) | 中文
 

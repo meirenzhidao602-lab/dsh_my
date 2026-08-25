@@ -3,6 +3,7 @@
   grid-row: 1;
   grid-column: 1 / -1;
   z-index: 100;
+  position: relative;
   display: flex;
   align-items: stretch;
   justify-content: flex-end;
@@ -10,13 +11,19 @@
   min-height: 0;
   background: var(--dsh-desktop-titlebar-bg, var(--dsw-alias-bg-base));
   border-bottom: 1px solid var(--dsw-alias-border-l2);
-  -webkit-app-region: drag;
   user-select: none;
 }
 
-/* Caption buttons live inside the bar's right end; clicking them must never
-   drag the window. */
+.dragRegion {
+  position: absolute;
+  inset: 0;
+  -webkit-app-region: drag;
+}
+
+/* Caption buttons sit above the full-width drag layer. */
 .controls {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: none;
   height: 100%;
@@ -36,6 +43,7 @@
   color: var(--dsw-alias-label-secondary);
   cursor: default;
   transition: background-color 0.12s ease, color 0.12s ease;
+  -webkit-app-region: no-drag;
 }
 
 .button:hover {
