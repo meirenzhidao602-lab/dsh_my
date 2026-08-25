@@ -17,6 +17,7 @@
 .dragRegion {
   position: absolute;
   inset: 0;
+  app-region: drag;
   -webkit-app-region: drag;
 }
 
@@ -28,6 +29,7 @@
   flex: none;
   height: 100%;
   border-left: 1px solid var(--dsw-alias-border-l2);
+  app-region: no-drag;
   -webkit-app-region: no-drag;
 }
 
@@ -43,6 +45,7 @@
   color: var(--dsw-alias-label-secondary);
   cursor: default;
   transition: background-color 0.12s ease, color 0.12s ease;
+  app-region: no-drag;
   -webkit-app-region: no-drag;
 }
 

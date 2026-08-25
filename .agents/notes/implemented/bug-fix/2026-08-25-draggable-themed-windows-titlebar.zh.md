@@ -10,7 +10,7 @@ Windows 桌面封装需要一条与所选 DSH 皮肤在视觉上连续、且能�
 
 ## Decision
 
-Windows 主 `BrowserWindow` 使用无边框且可移动的配置。它的 preload 发布可选的窗口控制 bridge，AppFrame 为既有的主题化标题栏按钮保留 40px 第一行。一个绝对定位的专用元素通过 `-webkit-app-region: drag` 覆盖完整标题栏；标题栏按钮位于其上方，并显式使用 `no-drag`。主进程通过 IPC 处理最小化、最大化或还原与关闭，并发送最大化状态，使 renderer 选择正确图标。既有关闭监听器继续把应用隐藏到系统托盘。
+Windows 主 `BrowserWindow` 使用无边框且可移动的配置。它的 preload 发布可选的窗口控制 bridge，AppFrame 为既有的主题化标题栏按钮保留 40px 第一行。一个绝对定位的专用元素通过 `app-region: drag` 及 Electron 前缀回退覆盖完整标题栏；标题栏按钮位于其上方，并显式使用两种形式的 `no-drag`。主进程通过 IPC 处理最小化、最大化或还原与关闭，并发送最大化状态，使 renderer 选择正确图标。既有关闭监听器继续把应用隐藏到系统托盘。
 
 macOS 和 Linux 保留隐藏标题栏选项。独立桌宠仍使用单独的无边框透明窗口及不同的内部标题，使桌面验收可以选择主窗口，而不会误选覆盖虚拟桌面的窗口。
 

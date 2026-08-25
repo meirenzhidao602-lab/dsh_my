@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-25-draggable-themed-windows-titlebar.md
-2026-08-25-draggable-themed-windows-titlebar.md: 21236418bfa15dff0a133af785f39055a6460778
-2026-08-25-draggable-themed-windows-titlebar.zh.md: 55bedbe3ee42f7e450c2b4eb7b08200a3a83ad37
+2026-08-25-draggable-themed-windows-titlebar.md: 877e238032122bd2f0bff62b1693570572a4d7e4
+2026-08-25-draggable-themed-windows-titlebar.zh.md: 41ff5697718d2fb7daf3eacbb40bfcbcb24bcab3

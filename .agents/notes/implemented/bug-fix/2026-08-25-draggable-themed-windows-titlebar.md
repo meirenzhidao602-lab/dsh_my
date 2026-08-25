@@ -10,7 +10,7 @@ The Windows desktop wrapper needs a titlebar that remains visually continuous wi
 
 ## Decision
 
-The Windows main `BrowserWindow` is frameless and movable. Its preload publishes the optional window-control bridge, and AppFrame reserves a 40px first row for the existing theme-matched caption buttons. A dedicated absolutely positioned element covers the complete row with `-webkit-app-region: drag`; the caption controls sit above it and explicitly use `no-drag`. The main process handles minimize, maximize or restore, and close over IPC, and emits maximize state so the renderer selects the correct icon. The existing close listener continues to hide the application to the system tray.
+The Windows main `BrowserWindow` is frameless and movable. Its preload publishes the optional window-control bridge, and AppFrame reserves a 40px first row for the existing theme-matched caption buttons. A dedicated absolutely positioned element covers the complete row with `app-region: drag` and the prefixed Electron fallback; the caption controls sit above it and explicitly use `no-drag` in both forms. The main process handles minimize, maximize or restore, and close over IPC, and emits maximize state so the renderer selects the correct icon. The existing close listener continues to hide the application to the system tray.
 
 macOS and Linux retain their hidden-titlebar options. The detached pet remains a separate frameless transparent window with a distinct internal title so desktop acceptance can select the main window without targeting the virtual-desktop overlay.
 
