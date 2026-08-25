@@ -7,7 +7,7 @@
  * imports. Renders null outside the desktop shell (plain browsers / other
  * platforms).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import css from './WindowControls.module.css'
 
@@ -67,19 +67,56 @@ export function WindowControls() {
   const shell = window.deepseekApp
   const controls = shell?.windowControls
   const [maximized, setMaximized] = useState(false)
+  const dragPointer = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     if (!controls) return
-    return controls.onStateChange((state) => {
+    const unsubscribe = controls.onStateChange((state) => {
       setMaximized(state.maximized)
     })
+    return () => {
+      if (dragPointer.current !== undefined) controls.endMove()
+      dragPointer.current = undefined
+      unsubscribe()
+    }
   }, [controls])
 
   if (shell?.platform !== 'win32' || !controls) return null
 
   return (
     <div className={css.titlebar} data-maximized={maximized || undefined}>
-      <div className={css.dragRegion} data-window-drag-region aria-hidden="true" />
+      <div
+        className={css.dragRegion}
+        data-window-drag-region
+        aria-hidden="true"
+        onPointerDown={(event) => {
+          if (event.button !== 0 || dragPointer.current !== undefined) return
+          event.preventDefault()
+          dragPointer.current = event.pointerId
+          event.currentTarget.setPointerCapture(event.pointerId)
+          controls.startMove(event.screenX, event.screenY)
+        }}
+        onPointerMove={(event) => {
+          if (dragPointer.current !== event.pointerId) return
+          controls.moveWindow(event.screenX, event.screenY)
+        }}
+        onPointerUp={(event) => {
+          if (dragPointer.current !== event.pointerId) return
+          dragPointer.current = undefined
+          controls.endMove()
+          event.currentTarget.releasePointerCapture(event.pointerId)
+        }}
+        onPointerCancel={(event) => {
+          if (dragPointer.current !== event.pointerId) return
+          dragPointer.current = undefined
+          controls.endMove()
+        }}
+        onLostPointerCapture={(event) => {
+          if (dragPointer.current !== event.pointerId) return
+          dragPointer.current = undefined
+          controls.endMove()
+        }}
+      />
       <div className={css.controls}>
         <CaptionButton label="最小化" onClick={() => {
           controls.minimize()

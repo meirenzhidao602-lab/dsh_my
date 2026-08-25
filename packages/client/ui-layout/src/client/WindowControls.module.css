@@ -17,8 +17,9 @@
 .dragRegion {
   position: absolute;
   inset: 0;
-  app-region: drag;
-  -webkit-app-region: drag;
+  touch-action: none;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
 }
 
 /* Caption buttons sit above the full-width drag layer. */

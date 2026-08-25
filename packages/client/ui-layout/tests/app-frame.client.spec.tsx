@@ -149,6 +149,9 @@ describe('AppFrame', () => {
     window.deepseekApp = {
       platform: 'win32',
       windowControls: {
+        startMove: vi.fn(),
+        moveWindow: vi.fn(),
+        endMove: vi.fn(),
         minimize: vi.fn(),
         toggleMaximize: vi.fn(),
         close: vi.fn(),

@@ -17,6 +17,7 @@ const { createWriteStream } = require('fs')
 const { spawn } = require('child_process')
 const { clearStaleTaskBoardLock, ensureRepositoryReady } = require('./update-bootstrap')
 const { mainWindowChrome } = require('./window-chrome')
+const { createWindowDragController } = require('./window-drag')
 
 // 首次启动时自动生成鲸鱼卡通图标
 const { ensureIcon } = require('./generate-icon')
@@ -62,6 +63,7 @@ let restartingForUpdate = false
 let updateCheckRunning = false
 let startupRun = null
 let serverFailureMessage = null
+const windowDrag = createWindowDragController()
 
 /** 判断本机服务是否活着 */
 function isServerAlive(url, timeout = 1500) {
@@ -453,6 +455,7 @@ function createWindow() {
   }
   win.on('maximize', emitWindowState)
   win.on('unmaximize', emitWindowState)
+  win.on('closed', () => windowDrag.end(win))
 
   return win
 }
@@ -506,6 +509,24 @@ ipcMain.on('dsh:window-maximize', (event) => {
 ipcMain.on('dsh:window-close', (event) => {
   const win = windowFromEvent(event)
   if (win && !win.isDestroyed()) win.close()
+})
+
+ipcMain.on('dsh:window-drag-start', (event, point) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (win !== mainWindow) return
+  windowDrag.start(win, point)
+})
+
+ipcMain.on('dsh:window-drag-move', (event, point) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (win !== mainWindow) return
+  windowDrag.move(win, point)
+})
+
+ipcMain.on('dsh:window-drag-end', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (win !== mainWindow) return
+  windowDrag.end(win)
 })
 
 /** Toggle hit testing for the transparent desktop-pet overlay. */

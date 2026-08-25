@@ -1,5 +1,19 @@
 /** Window-control operations exposed by the Electron preload bridge. */
 export interface WindowControlsBridge {
+  /**
+   * Begin moving the owning window from absolute pointer coordinates.
+   * @param screenX - horizontal screen coordinate.
+   * @param screenY - vertical screen coordinate.
+   */
+  startMove(screenX: number, screenY: number): void
+  /**
+   * Continue moving the owning window from absolute pointer coordinates.
+   * @param screenX - horizontal screen coordinate.
+   * @param screenY - vertical screen coordinate.
+   */
+  moveWindow(screenX: number, screenY: number): void
+  /** End the active window-move gesture. */
+  endMove(): void
   /** Minimize the owning desktop window. */
   minimize(): void
   /** Toggle the owning desktop window between maximized and restored states. */

@@ -23,6 +23,7 @@
       "main.js",
       "update-bootstrap.js",
       "window-chrome.js",
+      "window-drag.js",
       "preload.js",
       "pet-preload.js",
       "generate-icon.js",

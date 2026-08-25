@@ -10,6 +10,7 @@ const {
   processCanOwnTaskBoardLock,
 } = require('./update-bootstrap')
 const { mainWindowChrome } = require('./window-chrome')
+const { createWindowDragController } = require('./window-drag')
 
 test('keeps the Windows main window frameless and movable', () => {
   assert.deepEqual(mainWindowChrome('win32'), { frame: false, movable: true })
@@ -18,6 +19,38 @@ test('keeps the Windows main window frameless and movable', () => {
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#ffffff', symbolColor: '#0f1115' },
   })
+})
+
+test('moves only the window that owns the active pointer gesture', () => {
+  const positions = []
+  const win = {
+    isDestroyed: () => false,
+    isMaximized: () => false,
+    getPosition: () => [100, 200],
+    setPosition: (x, y) => positions.push([x, y]),
+  }
+  const other = { ...win }
+  const drag = createWindowDragController()
+
+  assert.equal(drag.start(win, { x: 140, y: 225 }), true)
+  assert.equal(drag.move(other, { x: 300, y: 400 }), false)
+  assert.equal(drag.move(win, { x: 300.4, y: 400.6 }), true)
+  assert.deepEqual(positions, [[260, 376]])
+  assert.equal(drag.end(win), true)
+  assert.equal(drag.move(win, { x: 500, y: 500 }), false)
+})
+
+test('rejects invalid window-drag coordinates', () => {
+  const win = {
+    isDestroyed: () => false,
+    isMaximized: () => false,
+    getPosition: () => [0, 0],
+    setPosition: () => assert.fail('invalid coordinates must not move the window'),
+  }
+  const drag = createWindowDragController()
+  assert.equal(drag.start(win, { x: Number.NaN, y: 0 }), false)
+  assert.equal(drag.start(win, { x: 0, y: 0 }), true)
+  assert.equal(drag.move(win, { x: Number.POSITIVE_INFINITY, y: 0 }), false)
 })
 
 test('accepts the abbreviated commit emitted by the build record', () => {

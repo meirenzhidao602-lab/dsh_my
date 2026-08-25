@@ -68,6 +68,15 @@ contextBridge.exposeInMainWorld('deepseekApp', {
   },
   /** 自绘窗口控制（Windows 无边框模式）。 */
   windowControls: {
+    startMove(x, y) {
+      ipcRenderer.send('dsh:window-drag-start', { x, y })
+    },
+    moveWindow(x, y) {
+      ipcRenderer.send('dsh:window-drag-move', { x, y })
+    },
+    endMove() {
+      ipcRenderer.send('dsh:window-drag-end')
+    },
     minimize() {
       ipcRenderer.send('dsh:window-minimize')
     },
