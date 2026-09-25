@@ -13,7 +13,7 @@ const { app, BrowserWindow, Tray, Menu, shell, nativeImage, ipcMain, screen } = 
 const path = require('path')
 const http = require('http')
 const os = require('os')
-const { createWriteStream } = require('fs')
+const { createWriteStream, statSync, truncateSync } = require('fs')
 const { spawn } = require('child_process')
 const { clearStaleTaskBoardLock, ensureRepositoryReady } = require('./update-bootstrap')
 const { mainWindowChrome } = require('./window-chrome')
@@ -51,6 +51,11 @@ const WEB_ARGS = [
 ]
 const UPDATE_POLL_MS = Number(process.env.DEEPSEEK_UPDATE_POLL_MS || 10_000)
 const SERVER_STOP_TIMEOUT_MS = Number(process.env.DEEPSEEK_SERVER_STOP_TIMEOUT_MS || 10_000)
+// The Web service settles its Loader tree only after loading every profile
+// plugin through the tsx source launcher, which exceeds two minutes on a cold
+// start; the readiness budget has to cover that rather than report a failure for
+// a healthy boot. A crashed child still ends the wait immediately.
+const SERVER_READY_TIMEOUT_MS = Number(process.env.DEEPSEEK_SERVER_READY_TIMEOUT_MS || 300_000)
 
 let mainWindow = null
 let petWindow = null
@@ -103,7 +108,15 @@ function sleep(ms) {
 function spawnServer() {
   if (serverChild) return serverChild
   try {
-    const log = createWriteStream(SERVER_LOG_PATH, { flags: 'w' })
+    // Append, so a failed attempt survives the retry that follows it; rotate at
+    // spawn so the file still cannot grow without bound.
+    try {
+      if (statSync(SERVER_LOG_PATH).size > 1_000_000) truncateSync(SERVER_LOG_PATH, 0)
+    } catch {
+      // Absent log: the stream below creates it.
+    }
+    const log = createWriteStream(SERVER_LOG_PATH, { flags: 'a' })
+    log.write(`\n[dsh-desktop] ${new Date().toISOString()} spawn ${NODE_BIN} ${WEB_ARGS.join(' ')}\n`)
     log.on('error', (error) => {
       serverFailureMessage = `无法写入诊断日志：${error.message}`
     })
@@ -128,11 +141,13 @@ function spawnServer() {
     })
     child.on('exit', (code, signal) => {
       if (serverChild === child) serverChild = null
+      log.write(`[dsh-desktop] server exited code=${code ?? 'null'} signal=${signal ?? 'null'}\n`)
       log.end()
       if (quitting || restartingForUpdate || code === 0) return
       const detail = stderr.split(/\r?\n/u).find(line => /^Error: dsh:/u.test(line))
         ?? stderr.split(/\r?\n/u).find(line => /^Error:/u.test(line))
-      serverFailureMessage = `${detail ?? `服务进程退出：${code ?? signal ?? '未知状态'}`}；诊断日志：${SERVER_LOG_PATH}`
+      const status = `退出码 ${code ?? signal ?? '未知状态'}`
+      serverFailureMessage = `${detail ? `${detail}（${status}）` : `服务进程退出：${status}`}；诊断日志：${SERVER_LOG_PATH}`
       void loadOffline()
     })
     return child
@@ -151,7 +166,8 @@ async function ensureServer(timeoutMs) {
   }
   const child = spawnServer()
   if (!child) return false
-  const deadline = Date.now() + timeoutMs
+  const startedAt = Date.now()
+  const deadline = startedAt + timeoutMs
   while (Date.now() < deadline) {
     if (await isServerAlive(APP_URL)) {
       serverOnline = true
@@ -160,6 +176,7 @@ async function ensureServer(timeoutMs) {
     if (serverChild !== child || child.exitCode !== null || child.signalCode !== null) return false
     await sleep(1000)
   }
+  serverFailureMessage = `服务在 ${Math.round((Date.now() - startedAt) / 1000)} 秒内未就绪，进程仍在运行；诊断日志：${SERVER_LOG_PATH}`
   return false
 }
 
@@ -562,7 +579,7 @@ function startWebExperience() {
       return false
     }
 
-    const ok = await ensureServer(90_000)
+    const ok = await ensureServer(SERVER_READY_TIMEOUT_MS)
     if (!ok) {
       await loadOffline()
       return false
